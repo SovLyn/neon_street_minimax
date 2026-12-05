@@ -8,3 +8,5 @@ web/playwright-report
 .DS_Store
 .pi-loop.json
 .pi-loop.json.lock
+
+shots/
