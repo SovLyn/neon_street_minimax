@@ -79,7 +79,7 @@ const WATER_FRAGMENT = /* glsl */ `
     vec2 g = vec2(0.0);
     glow = 0.0;
     for (int i = 0; i < MAX_RIPPLES; i++) {
-      float active = step(float(i) + 0.5, float(uRippleCount));
+      float alive = step(float(i) + 0.5, float(uRippleCount));
       vec4 r = uRipples[i];
       vec2 delta = p - r.xy;
       float dist = length(delta) + 1e-3;
@@ -87,8 +87,8 @@ const WATER_FRAGMENT = /* glsl */ `
       float width = 0.30 + r.z * 0.35;
       float x = (dist - radius) / width;
       float band = exp(-x * x);
-      float decay = exp(-r.z * 0.55) * r.w * active;
-      g += (delta / dist) * band * decay * 1.8;
+      float decay = exp(-r.z * 0.55) * r.w * alive;
+      g += (delta / dist) * band * decay * 1.2;
       glow += band * decay;
     }
     return g;
@@ -106,20 +106,23 @@ const WATER_FRAGMENT = /* glsl */ `
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float fresnel = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 4.0);
 
+    // Wave + ripple slope bends the mirror image, which is what makes the
+    // canal read as water instead of a sheet of glass.
     vec2 uv = vReflectUv.xy / max(vReflectUv.w, 1e-4);
-    uv += normal.xz * (0.03 + 0.05 * clamp(uAmp * 0.5, 0.0, 1.0));
+    float waveScale = 0.06 + 0.16 * clamp(uAmp * 0.5, 0.0, 1.0);
+    uv += normal.xz * waveScale;
     uv = clamp(uv, vec2(0.002), vec2(0.998));
     vec3 reflected = texture2D(uReflection, uv).rgb;
 
     vec3 base = uWater * (0.55 + 0.6 * uNeon);
     vec3 glow = uGlow * uNeon;
-    vec3 fallback = base * 1.15 + glow * 0.12;
-    vec3 mirror = reflected * (0.55 + 0.55 * uNeon) + glow * 0.16;
+    vec3 fallback = base * 1.25 + glow * 0.035;
+    vec3 mirror = reflected * (0.55 + 0.40 * uNeon) + glow * 0.05;
     float weight = clamp(0.16 + 0.8 * fresnel, 0.0, 1.0) * uHasReflection;
     vec3 color = mix(fallback, mirror, weight);
 
-    color += glow * ringGlow * 0.55;
-    color += vec3(0.015, 0.02, 0.03) * fresnel;
+    color += glow * ringGlow * 0.30;
+    color += vec3(0.010, 0.014, 0.022) * fresnel;
 
     gl_FragColor = vec4(color, 0.94);
     #include <fog_fragment>
@@ -163,20 +166,23 @@ const ROAD_FRAGMENT = /* glsl */ `
     vec2 distort = (vec2(fine, neonFbm(p * 0.42 + 31.7)) - 0.5) * (0.004 + 0.016 * puddle);
     distort += vec2(drops, -drops) * 0.008;
 
+    // Three vertical taps fake the long neon smear a wet road shows.
     vec2 uv = vReflectUv.xy / max(vReflectUv.w, 1e-4) + distort;
-    uv = clamp(uv, vec2(0.002), vec2(0.998));
-    vec3 reflected = texture2D(uReflection, uv).rgb;
+    float smear = 0.004 + 0.012 * puddle;
+    vec3 reflected = texture2D(uReflection, clamp(uv, vec2(0.002), vec2(0.998))).rgb * 0.5;
+    reflected += texture2D(uReflection, clamp(uv + vec2(0.0, smear), vec2(0.002), vec2(0.998))).rgb * 0.3;
+    reflected += texture2D(uReflection, clamp(uv - vec2(0.0, smear * 1.7), vec2(0.002), vec2(0.998))).rgb * 0.2;
 
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     vec3 normal = normalize(vec3(distort.x * 8.0, 1.0, distort.y * 8.0));
     float fresnel = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 5.0);
 
-    vec3 fake = uAmbient * 0.55 + uGlow * (0.35 + 0.5 * uNeon);
-    vec3 mirror = mix(fake, reflected * (0.75 + 0.6 * uNeon) + uGlow * uNeon * 0.22, uHasReflection);
+    vec3 fake = uAmbient * 0.55 + uGlow * (0.30 + 0.45 * uNeon);
+    vec3 mirror = mix(fake, reflected * (1.35 + 0.55 * uNeon) + uGlow * uNeon * 0.14, uHasReflection);
 
-    float strength = cover * clamp(0.20 + 0.85 * fresnel, 0.0, 1.0);
-    vec3 color = mix(uRoad * 0.55, mirror, clamp(strength * 1.35, 0.0, 1.0));
-    color += uGlow * (uNeon * 0.10 * cover + drops * 0.4);
+    float strength = cover * clamp(0.22 + 0.85 * fresnel, 0.0, 1.0);
+    vec3 color = mix(uRoad * 0.5, mirror, clamp(strength * 1.45, 0.0, 1.0));
+    color += uGlow * (uNeon * 0.14 * cover + drops * 0.35);
 
     gl_FragColor = vec4(color, clamp(cover * 0.92, 0.0, 0.95));
     #include <fog_fragment>

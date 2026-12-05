@@ -30,6 +30,8 @@ const MIN_SIZE = 8;
 /** Nudge the oblique near plane away from the mirror to hide the seam. */
 const CLIP_BIAS = 0.0035;
 const MAX_PLANES = 4;
+/** Slider (0..2) → UnrealBloom strength; the scene is dense in HDR emitters. */
+const BLOOM_GAIN = 0.13;
 
 const DEFAULT_QUALITY: QualitySettings = {
   bloom: true,
@@ -125,13 +127,16 @@ export function createRenderPipeline(host: RenderHost): RenderPipelineReflection
 
   function applyQuality(): void {
     bloomPass.enabled = quality.bloom;
-    bloomPass.strength = THREE.MathUtils.clamp(quality.bloomStrength, 0, 3);
-    bloomPass.radius = 0.55;
-    bloomPass.threshold = 0.8;
+    // The scene is full of dense HDR emitters (lit windows, neon, rain), so a
+    // full-strength UnrealBloom pass floods the frame with white. Keep the 0..2
+    // slider range but map it onto a sane glow budget.
+    bloomPass.strength = THREE.MathUtils.clamp(quality.bloomStrength, 0, 2) * BLOOM_GAIN;
+    bloomPass.radius = 0.42;
+    bloomPass.threshold = 1.6;
     chromaPass.enabled = quality.chromatic;
     grainPass.enabled = quality.grain;
     chromaPass.uniforms.amount.value = 1;
-    grainPass.uniforms.intensity.value = 0.055;
+    grainPass.uniforms.intensity.value = 0.03;
   }
 
   function resize(width: number, height: number): void {
@@ -146,7 +151,7 @@ export function createRenderPipeline(host: RenderHost): RenderPipelineReflection
    * Mirror the main camera across the horizontal plane `y = mirrorY`, render
    * the scene into `entry.renderTarget` and hand the texture to the surface.
    */
-  function renderReflection(entry: ReflectionEntry, ctx: FrameContext, index: number): boolean {
+  function renderReflection(entry: ReflectionEntry): boolean {
     const camera = host.camera;
     const mirrorY = entry.target.mirrorY;
     camera.updateMatrixWorld();
@@ -233,8 +238,6 @@ export function createRenderPipeline(host: RenderHost): RenderPipelineReflection
 
     for (let i = 0; i < entries.length; i++) entries[i].target.object.visible = hideFlags[i] === 1;
 
-    void ctx;
-    void index;
     entry.target.apply(entry.renderTarget.texture, entry.textureMatrix);
     return true;
   }
@@ -259,7 +262,8 @@ export function createRenderPipeline(host: RenderHost): RenderPipelineReflection
     stats.planes = entries.length;
     stats.rendered = 0;
 
-    for (const [index, entry] of entries.entries()) {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
       if (!quality.reflections) {
         entry.target.apply(null, entry.textureMatrix);
         continue;
@@ -270,7 +274,7 @@ export function createRenderPipeline(host: RenderHost): RenderPipelineReflection
       } catch {
         active = false;
       }
-      if (active && renderReflection(entry, ctx, index)) {
+      if (active && renderReflection(entry)) {
         stats.rendered++;
       } else {
         entry.target.apply(null, entry.textureMatrix);
