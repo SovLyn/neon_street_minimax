@@ -1,0 +1,10 @@
+/target
+**/node_modules
+web/dist
+web/src/wasm
+web/test-results
+web/playwright-report
+*.log
+.DS_Store
+.pi-loop.json
+.pi-loop.json.lock

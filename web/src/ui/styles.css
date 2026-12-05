@@ -1,0 +1,20 @@
+/* UI styles. Owned by the UI agent - this stub only makes the canvas fill the
+   viewport so the app is usable before the real panel lands. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d16;
+  color: #e8ecff;
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
