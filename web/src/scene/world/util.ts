@@ -3,8 +3,8 @@
  *
  * Everything here is procedural: no external assets, no textures loaded from
  * disk. The helpers keep the geometry pipeline uniform (non-indexed, with
- * position / normal / uv / color) so that many small parts can be merged
- * into a handful of draw calls.
+ * position / normal / uv / color) so that many small parts can be merged into
+ * a handful of draw calls.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -57,6 +57,12 @@ export class Rng {
   }
 }
 
+/** Cheap deterministic pseudo random in [0, 1) - no state, no allocation. */
+export function hash01(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
 /** Smooth 0..1 ramp. */
 export function smoothstep(edge0: number, edge1: number, x: number): number {
   if (edge1 === edge0) return x < edge0 ? 0 : 1;
@@ -75,10 +81,22 @@ export function mixColor(a: THREE.Color, b: THREE.Color, t: number, out: THREE.C
   return out;
 }
 
-/** A colour scaled in place. */
-export function scaleColor(c: THREE.Color, k: number): THREE.Color {
-  c.multiplyScalar(k);
-  return c;
+/**
+ * Local (building / sign) coordinates to world coordinates.
+ *
+ * Local +X is the width axis, local +Z the "front" axis; `rotY` rotates
+ * around Y exactly like `Object3D.rotation.y`.
+ */
+export function localToWorld(
+  originX: number,
+  originZ: number,
+  rotY: number,
+  lx: number,
+  lz: number,
+): { x: number; z: number } {
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+  return { x: originX + lx * cos + lz * sin, z: originZ - lx * sin + lz * cos };
 }
 
 /**
@@ -92,6 +110,14 @@ export class MeshBuilder {
   readonly geometries: THREE.BufferGeometry[] = [];
   readonly tints: number[] = [];
   readonly shades: number[] = [];
+
+  /** Forget every queued part (call before a rebuild). */
+  reset(): void {
+    for (const g of this.geometries) g.dispose();
+    this.geometries.length = 0;
+    this.tints.length = 0;
+    this.shades.length = 0;
+  }
 
   /**
    * @param geometry  source geometry (consumed - do not reuse afterwards)
@@ -147,6 +173,77 @@ export class MeshBuilder {
 }
 
 /**
+ * One merged, vertex coloured mesh made of many independent glowing parts
+ * (sign tubes, lamp heads, ...).
+ *
+ * Each part gets a vertex range, so a single `MeshBasicMaterial` can drive
+ * dozens of independently coloured / dimmed emitters at the cost of one draw
+ * call. Values above 1 are allowed and feed bloom.
+ */
+export class EmissiveBatch {
+  private geometries: THREE.BufferGeometry[] = [];
+  private ranges: { start: number; count: number }[] = [];
+  private total = 0;
+
+  /** Queue one part; returns the index used by `setRGB`. */
+  add(geometry: THREE.BufferGeometry, r: number, g: number, b: number): number {
+    const prepared = prepare(geometry, r, g, b);
+    const count = prepared.attributes.position.count;
+    this.geometries.push(prepared);
+    const index = this.ranges.length;
+    this.ranges.push({ start: this.total, count });
+    this.total += count;
+    return index;
+  }
+
+  get partCount(): number {
+    return this.ranges.length;
+  }
+
+  build(): THREE.BufferGeometry | null {
+    if (this.geometries.length === 0) return null;
+    const merged = mergeGeometries(this.geometries, false);
+    for (const g of this.geometries) g.dispose();
+    this.geometries.length = 0;
+    if (!merged) return null;
+    merged.computeBoundingSphere();
+    return merged;
+  }
+
+  reset(): void {
+    for (const g of this.geometries) g.dispose();
+    this.geometries.length = 0;
+    this.ranges.length = 0;
+    this.total = 0;
+  }
+
+  /** Overwrite the vertex colour of one part. */
+  setRGB(
+    geometry: THREE.BufferGeometry,
+    index: number,
+    r: number,
+    g: number,
+    b: number,
+  ): void {
+    const range = this.ranges[index];
+    const attr = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (!range || !attr) return;
+    const arr = attr.array as Float32Array;
+    for (let i = range.start; i < range.start + range.count; i++) {
+      arr[i * 3] = r;
+      arr[i * 3 + 1] = g;
+      arr[i * 3 + 2] = b;
+    }
+  }
+
+  /** Mark the merged colour buffer dirty after a batch of `setRGB` calls. */
+  markDirty(geometry: THREE.BufferGeometry): void {
+    const attr = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (attr) attr.needsUpdate = true;
+  }
+}
+
+/**
  * Normalise a geometry so it can be merged:
  * non-indexed, with position / normal / uv / color attributes.
  */
@@ -188,12 +285,16 @@ export function boxAt(
   sz = 1,
 ): THREE.BufferGeometry {
   const geo = new THREE.BoxGeometry(w, h, d);
-  const m = new THREE.Matrix4().compose(
-    new THREE.Vector3(x, y, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)),
-    new THREE.Vector3(sx, sy, sz),
-  );
-  geo.applyMatrix4(m);
+  if (rotY !== 0 || sx !== 1 || sy !== 1 || sz !== 1) {
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)),
+      new THREE.Vector3(sx, sy, sz),
+    );
+    geo.applyMatrix4(m);
+  } else {
+    geo.translate(x, y, z);
+  }
   return geo;
 }
 
@@ -207,12 +308,8 @@ export function quadAt(
   rotY = 0,
 ): THREE.BufferGeometry {
   const geo = new THREE.PlaneGeometry(w, h);
-  const m = new THREE.Matrix4().compose(
-    new THREE.Vector3(x, y, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)),
-    new THREE.Vector3(1, 1, 1),
-  );
-  geo.applyMatrix4(m);
+  if (rotY !== 0) geo.rotateY(rotY);
+  geo.translate(x, y, z);
   return geo;
 }
 
@@ -262,11 +359,30 @@ export function disposeTree(root: THREE.Object3D): void {
   });
 }
 
-/** Remove every child of a group and dispose its resources. */
+/**
+ * Detach every child of a group, releasing the geometry it owned.
+ *
+ * Materials are shared between rebuilds, so only geometry (and textures that
+ * hang off a mesh-owned material) is released here; materials themselves are
+ * disposed by the part's `dispose()`.
+ */
 export function clearGroup(group: THREE.Group): void {
   for (const child of [...group.children]) {
     group.remove(child);
-    disposeTree(child);
+    child.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const material = mesh.material;
+      if (!material) return;
+      const list = Array.isArray(material) ? material : [material];
+      for (const m of list) {
+        const owned = m.userData.owned === true;
+        if (!owned) continue;
+        const map = (m as THREE.MeshBasicMaterial).map;
+        if (map) map.dispose();
+        m.dispose();
+      }
+    });
   }
 }
 
