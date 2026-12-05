@@ -135,8 +135,10 @@ export function createRenderPipeline(host: RenderHost): RenderPipelineReflection
     bloomPass.threshold = 1.6;
     chromaPass.enabled = quality.chromatic;
     grainPass.enabled = quality.grain;
-    chromaPass.uniforms.amount.value = 1;
-    grainPass.uniforms.intensity.value = 0.03;
+    // Subtle by default: enough to feel like a lens, not enough to smear the
+    // window grid. Both passes stay toggleable in the quality panel.
+    chromaPass.uniforms.amount.value = 0.45;
+    grainPass.uniforms.intensity.value = 0.016;
   }
 
   function resize(width: number, height: number): void {
