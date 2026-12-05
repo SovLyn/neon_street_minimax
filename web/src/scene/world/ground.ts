@@ -122,8 +122,16 @@ export function createGround(): GroundPart {
 
   function applyTheme(next: Theme): void {
     theme = next;
+    // A small additive lift keeps the asphalt readable in daylight instead of
+    // collapsing into a black hole (the bundled theme road is nearly black).
     const road = new THREE.Color(next.road);
+    road.r += 0.016;
+    road.g += 0.018;
+    road.b += 0.022;
     const walk = new THREE.Color(next.sidewalk);
+    walk.r += 0.03;
+    walk.g += 0.032;
+    walk.b += 0.036;
     const base = new THREE.Color(next.sidewalk).multiplyScalar(0.3);
     const wall = new THREE.Color(next.sidewalk).multiplyScalar(0.5);
     const bridge = new THREE.Color(next.sidewalk).multiplyScalar(0.72);

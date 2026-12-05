@@ -236,12 +236,17 @@ export function createSky(scene: THREE.Scene): SkyPart {
     const lightning = Math.max(0, Math.min(1, env.lightning));
 
     // --- sky gradient -------------------------------------------------------
+    if (theme) horizonColor.set(theme.sky.horizon);
     mixColor(nightColor, duskColor, smoothstep(0, 0.5, day), skyColor);
     mixColor(skyColor, dayColor, smoothstep(0.42, 1, day), skyColor);
     if (lightning > 0.001) {
       tmpColor.setRGB(1, 1, 1);
       mixColor(skyColor, tmpColor, Math.min(0.8, lightning), skyColor);
     }
+
+    // The horizon lifts towards the day sky so noon does not read as night.
+    horizonColor.lerp(dayColor, Math.min(1, day * 0.85));
+    horizonColor.lerp(skyColor, Math.min(1, day * 0.35));
 
     // Only rewrite the dome colours when they actually changed.
     const skyKey = `${Math.round(skyColor.r * 32)}|${Math.round(skyColor.g * 32)}|${Math.round(
@@ -302,12 +307,15 @@ export function createSky(scene: THREE.Scene): SkyPart {
     fog.density = 0.0019 + env.fog * 0.009 + env.rain * 0.0016 + env.snow * 0.002 + lightning * 0.002;
 
     // --- lights -------------------------------------------------------------
-    hemi.intensity = 0.55 + 0.62 * day + lightning * 1.6;
-    keyLight.intensity = 0.6 + 0.55 * day + lightning * 1.4;
+    hemi.intensity = 0.55 + 1.75 * day + lightning * 1.6;
+    keyLight.intensity = 0.6 + 1.5 * day + lightning * 1.4;
     if (theme) {
       hemi.color.set(theme.ambient);
-      if (lightning > 0.001) hemi.color.lerp(tmpColor.setRGB(1, 1, 1), Math.min(0.75, lightning));
+      // Daylight is neutral-ish: blend the night ambient towards the day sky.
+      hemi.color.lerp(dayColor, Math.min(1, day * 0.7));
       keyLight.color.set(theme.moon);
+      keyLight.color.lerp(tmpColor.setHex(0xfff1dc), Math.min(1, day * 0.85));
+      if (lightning > 0.001) hemi.color.lerp(tmpColor.setRGB(1, 1, 1), Math.min(0.75, lightning));
     }
 
     // --- neon point lights --------------------------------------------------

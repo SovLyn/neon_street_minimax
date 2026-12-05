@@ -263,9 +263,13 @@ export function createBuildings(): BuildingsPart {
     }
     lastDay = day;
 
-    // Shopfront glow: warm interior light that fades out during the day.
-    const shopK = 0.16 + 0.84 * (1 - day);
-    glowMat.color.setRGB(1.0 * shopK, 0.78 * shopK, 0.52 * shopK);
+    // Shopfront glow: warm interior light at night, dark glazing by day.
+    const shopK = Math.max(0, 1 - day * 1.15);
+    glowMat.color.setRGB(
+      0.05 + 0.95 * shopK,
+      0.065 + 0.72 * shopK,
+      0.09 + 0.44 * shopK,
+    );
 
     // Blinking red beacons on the antennas.
     if (beaconMesh && beaconMesh.instanceColor) {
