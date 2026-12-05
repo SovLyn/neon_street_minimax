@@ -197,7 +197,18 @@ export function createBuildings(): BuildingsPart {
     theme = next;
     const palette = next.building.map((hex) => new THREE.Color(hex));
     if (palette.length === 0) palette.push(new THREE.Color(0x2a2f3a));
-    if (bodyMesh) bodyBuilder.applyPalette(bodyMesh.geometry, palette);
+    if (bodyMesh) {
+      // Facades are lifted out of pure black with a small cool ambient term:
+      // neon-noir silhouettes still need their edges to read.
+      bodyBuilder.applyShaded(bodyMesh.geometry, (tint, shade, out) => {
+        const base = palette[tint % palette.length] ?? palette[0];
+        out.setRGB(
+          Math.min(0.8, base.r * shade) + 0.05,
+          Math.min(0.8, base.g * shade) + 0.055,
+          Math.min(0.8, base.b * shade) + 0.075,
+        );
+      });
+    }
     lastDay = -2;
   }
 
@@ -208,12 +219,12 @@ export function createBuildings(): BuildingsPart {
 
     // Facades read as near-black silhouettes in the bundled night theme, so
     // they are lifted in daylight to keep the block legible at noon.
-    bodyMat.color.setScalar(0.9 + 1.5 * day);
+    bodyMat.color.setScalar(0.85 + 1.1 * day);
 
     // Glass looks like glass in daylight and like a dark hole at night.
-    const glassR = 0.012 + 0.2 * day;
-    const glassG = 0.018 + 0.26 * day;
-    const glassB = 0.03 + 0.34 * day;
+    const glassR = 0.008 + 0.2 * day;
+    const glassG = 0.012 + 0.26 * day;
+    const glassB = 0.022 + 0.34 * day;
     const litScale = 1 - 0.82 * day;
 
     if (windowMesh && windowMesh.instanceColor) {
@@ -232,12 +243,12 @@ export function createBuildings(): BuildingsPart {
           dirty = true;
         }
         if (!dirty) continue;
-        const warmR = 1.18 * s.gain * litScale;
-        const warmG = 0.83 * s.gain * litScale;
-        const warmB = 0.5 * s.gain * litScale;
-        const coolR = 0.6 * s.gain * litScale;
-        const coolG = 0.85 * s.gain * litScale;
-        const coolB = 1.2 * s.gain * litScale;
+        const warmR = 0.78 * s.gain * litScale;
+        const warmG = 0.56 * s.gain * litScale;
+        const warmB = 0.33 * s.gain * litScale;
+        const coolR = 0.4 * s.gain * litScale;
+        const coolG = 0.56 * s.gain * litScale;
+        const coolB = 0.82 * s.gain * litScale;
         const lr = s.warm ? warmR : coolR;
         const lg = s.warm ? warmG : coolG;
         const lb = s.warm ? warmB : coolB;
@@ -458,10 +469,10 @@ function buildBodies(
     ): void => {
       if (rows < 1 || yTo - yFrom < 0.9) return;
       const cellH = (yTo - yFrom) / rows;
-      const winH = Math.min(1.55, cellH * 0.52);
-      const cols = Math.max(1, Math.min(14, Math.round(width / 2.2)));
+      const winH = Math.min(1.4, cellH * 0.46);
+      const cols = Math.max(1, Math.min(14, Math.round(width / 2.4)));
       const cellW = width / cols;
-      const winW = Math.min(1.35, cellW * 0.44);
+      const winW = Math.min(1.05, cellW * 0.38);
       for (let r = 0; r < rows; r++) {
         const ly = yFrom + (r + 0.5) * cellH;
         for (let c = 0; c < cols; c++) {
@@ -483,7 +494,7 @@ function buildBodies(
       if (!sideFaces) return;
       const sideCols = Math.max(1, Math.min(8, Math.floor(depth / 3.2)));
       const sideCell = depth / sideCols;
-      const sideW = Math.min(1.2, sideCell * 0.42);
+      const sideW = Math.min(0.95, sideCell * 0.36);
       for (const side of [-1, 1]) {
         for (let r = 0; r < rows; r++) {
           const ly = yFrom + (r + 0.5) * cellH;

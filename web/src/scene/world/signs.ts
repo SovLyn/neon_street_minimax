@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import {
+  SIGN_ROOFTOP,
   SIGN_VERTICAL,
   type FrameContext,
   type Layout,
@@ -57,6 +58,8 @@ interface SignEntry {
   tubePart: number;
   /** Part index inside the halo batch. */
   haloPart: number;
+  /** Part index of the ground spill inside the halo batch (-1 = none). */
+  spillPart: number;
   baseX: number;
   baseY: number;
   baseZ: number;
@@ -186,6 +189,22 @@ export function createSigns(): SignsPart {
         1,
       );
 
+      // --- neon spill on the pavement in front of the sign -----------------
+      let spillPart = -1;
+      if (sign.kind !== SIGN_ROOFTOP) {
+        spillPart = haloBuilder.firstPart;
+        const spillCentre = localToWorld(sign.x, sign.z, rotY, 0, 2.6);
+        haloBuilder.add(
+          new THREE.PlaneGeometry(w * 1.8 + 2.6, 6.2)
+            .rotateX(-Math.PI / 2)
+            .rotateY(rotY)
+            .translate(spillCentre.x, 0.24, spillCentre.z),
+          0,
+          0,
+          0,
+        );
+      }
+
       // --- lettering -------------------------------------------------------
       const canvas = document.createElement('canvas');
       const aspect = Math.max(0.08, w / h);
@@ -241,6 +260,7 @@ export function createSigns(): SignsPart {
         ctx,
         tubePart,
         haloPart,
+        spillPart,
         baseX: face.x,
         baseY: face.y,
         baseZ: face.z,
@@ -346,6 +366,10 @@ export function createSigns(): SignsPart {
       if (haloMesh) {
         const hk = (0.05 + 0.5 * brightness) * 0.7;
         haloBuilder.setRGB(haloMesh.geometry, entry.haloPart, c.r * hk, c.g * hk, c.b * hk);
+        if (entry.spillPart >= 0) {
+          const sk = (0.04 + 0.34 * brightness) * 0.62;
+          haloBuilder.setRGB(haloMesh.geometry, entry.spillPart, c.r * sk, c.g * sk, c.b * sk);
+        }
         haloDirty = true;
       }
     }

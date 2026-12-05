@@ -42,9 +42,9 @@ export function createLamps(): LampsPart {
   const glowTexture = radialTexture(64, 2.0);
   const glowMat = new THREE.PointsMaterial({
     map: glowTexture,
-    size: 2.6,
+    size: 2.8,
     sizeAttenuation: true,
-    vertexColors: false,
+    vertexColors: true,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -57,7 +57,6 @@ export function createLamps(): LampsPart {
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    vertexColors: true,
     toneMapped: true,
     fog: false,
   });
