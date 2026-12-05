@@ -405,9 +405,10 @@ export function createUI(host: UIHost): UI {
       },
     },
   });
-  const photoHint = h('p', {
-    class: 'ns-hint',
-    text: 'Esc 退出摄影模式 · 摄像机仍可拖拽取景',
+  const photoHint = h('span', {
+    class: 'ns-hint ns-hint--inline',
+    text: 'Esc 退出',
+    attrs: { title: '摄影模式会暂停模拟并隐藏界面，按 Esc 或再次点击按钮退出' },
   });
 
   const fpsValue = h('b', { testId: 'stats-fps', text: '--' });
@@ -436,7 +437,7 @@ export function createUI(host: UIHost): UI {
     section('招牌文字', null, [
       h('div', { class: 'ns-field' }, [signSelect, signInput, signApply]),
     ]),
-    section('摄影', null, [photoBtn, photoHint]),
+    h('div', { class: 'ns-photo-sec' }, [photoBtn, photoHint]),
   ]);
 
   const stats = h('div', { class: 'ns-stats' }, [

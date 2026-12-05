@@ -63,15 +63,16 @@ body {
   position: absolute;
   top: 14px;
   right: 14px;
-  bottom: 14px;
   width: 300px;
+  max-height: calc(100vh - 28px);
   display: flex;
   flex-direction: column;
   pointer-events: auto;
   border: 1px solid var(--ns-border);
   border-radius: var(--ns-radius);
   background:
-    linear-gradient(180deg, var(--ns-accent-soft), transparent 38%),
+    linear-gradient(180deg, var(--ns-accent-soft), transparent 34%),
+    linear-gradient(0deg, rgba(6, 9, 16, 0.66), rgba(6, 9, 16, 0.66)),
     var(--ns-panel);
   backdrop-filter: blur(14px) saturate(1.25);
   -webkit-backdrop-filter: blur(14px) saturate(1.25);
@@ -89,10 +90,6 @@ body {
   pointer-events: none;
 }
 
-.ns-panel--collapsed {
-  bottom: auto;
-}
-
 .ns-panel--collapsed .ns-body,
 .ns-panel--collapsed .ns-stats {
   display: none;
@@ -103,7 +100,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px 12px 10px 14px;
+  padding: 9px 10px 8px 13px;
   border-bottom: 1px solid var(--ns-border);
 }
 
@@ -156,7 +153,7 @@ body {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 12px 10px;
+  padding: 2px 11px 8px;
   scrollbar-width: thin;
   scrollbar-color: var(--ns-accent-soft) transparent;
 }
@@ -173,7 +170,7 @@ body {
 /* ------------------------------------------------------------ sections ---- */
 
 .ns-sec {
-  padding: 9px 0 10px;
+  padding: 5px 0 6px;
   border-bottom: 1px solid color-mix(in srgb, var(--ns-border) 45%, transparent);
 }
 
@@ -186,16 +183,16 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 22px;
-  margin-bottom: 7px;
+  min-height: 19px;
+  margin-bottom: 4px;
 }
 
 .ns-sec__title {
   position: relative;
   padding-left: 9px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.15em;
   color: var(--ns-muted);
   text-transform: uppercase;
 }
@@ -217,7 +214,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: -7px;
+  margin-bottom: -5px;
 }
 
 /* --------------------------------------------------------------- clock ---- */
@@ -303,7 +300,7 @@ body {
 .ns-seg__btn {
   flex: 1 1 0;
   min-width: 0;
-  padding: 5px 2px;
+  padding: 4px 2px;
   font-size: 11px;
   text-align: center;
 }
@@ -388,15 +385,16 @@ body {
 
 .ns-themes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 5px;
 }
 
 .ns-theme {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 5px 6px;
+  gap: 3px;
+  padding: 4px 3px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.035);
@@ -431,7 +429,7 @@ body {
 }
 
 .ns-theme__name {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--ns-text);
   white-space: nowrap;
   overflow: hidden;
@@ -446,12 +444,13 @@ body {
 
 .ns-presets {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 5px;
 }
 
 .ns-preset {
-  padding: 5px 6px;
+  padding: 5px 2px;
+  font-size: 10.5px;
   text-align: center;
 }
 
@@ -511,10 +510,27 @@ body {
 }
 
 .ns-hint {
-  margin: 7px 0 0;
+  margin: 5px 0 0;
   font-size: 10px;
   line-height: 1.4;
   color: var(--ns-muted);
+}
+
+.ns-photo-sec {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 0 6px;
+}
+
+.ns-photo-sec .ns-btn--wide {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.ns-hint--inline {
+  margin: 0;
+  white-space: nowrap;
 }
 
 /* --------------------------------------------------------------- stats --- */
@@ -522,9 +538,9 @@ body {
 .ns-stats {
   display: flex;
   gap: 10px;
-  padding: 7px 12px;
+  padding: 6px 11px;
   border-top: 1px solid var(--ns-border);
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.35);
   font-size: 10.5px;
   color: var(--ns-muted);
 }
@@ -691,7 +707,7 @@ body {
     width: 254px;
     top: 10px;
     right: 10px;
-    bottom: 10px;
+    max-height: calc(100vh - 20px);
   }
 
   .ns-theme__name {

@@ -141,10 +141,10 @@ export const THEMES: Theme[] = [
     ui: {
       bg: '#071019',
       panel: 'rgba(12, 26, 40, 0.82)',
-      text: '#e6f3ff',
-      muted: '#89a6c2',
-      accent: '#6ce5ff',
-      border: 'rgba(108, 229, 255, 0.32)',
+      text: '#eaf4ff',
+      muted: '#8fa8c6',
+      accent: '#8fbcff',
+      border: 'rgba(143, 188, 255, 0.34)',
     },
   },
   {
