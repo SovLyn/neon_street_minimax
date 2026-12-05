@@ -136,6 +136,7 @@ impl World {
 
     pub fn set_view_focus(&mut self, x: f32, y: f32, z: f32) {
         self.rain.set_focus(x, y, z);
+        self.water.set_focus(x, z);
     }
 
     pub fn click_sign(&mut self, id: u32) {
