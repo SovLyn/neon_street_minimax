@@ -224,6 +224,11 @@ function hasLocation(): boolean {
  */
 let fallbackSearch = '';
 
+/** The query string the page was loaded with (`''` outside the browser). */
+function initialSearch(): string {
+  return hasLocation() ? location.search : '';
+}
+
 /** Parse a finite number out of a raw query value; `null` when malformed. */
 function parseNumber(raw: string | null): number | null {
   if (raw === null) return null;
@@ -392,7 +397,7 @@ export function createStateStore(): StateStore {
   let state: AppState = {
     ...DEFAULT_STATE,
     quality: { ...DEFAULT_QUALITY },
-    ...readUrlState(),
+    ...readUrlState(initialSearch()),
   };
   const listeners = new Set<(s: AppState, changed: (keyof AppState)[]) => void>();
   return {
