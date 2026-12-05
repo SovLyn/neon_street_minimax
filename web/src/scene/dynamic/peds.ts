@@ -40,7 +40,7 @@ function refreshTheme(theme: Theme): void {
   for (let i = 0; i < 6; i++) {
     const facade = new THREE.Color(theme.building[i % theme.building.length]);
     const neon = new THREE.Color(theme.neon[i % theme.neon.length]);
-    coatColors.push(facade.clone().lerp(neon, 0.2).multiplyScalar(0.42));
+    coatColors.push(facade.clone().lerp(neon, 0.3).multiplyScalar(0.85));
     umbrellaColors.push(neon.clone().multiplyScalar(0.5));
   }
 }
@@ -66,8 +66,8 @@ export function createPedSystem(): PedSystem {
   umbrellaGeo.setAttribute('color', new THREE.BufferAttribute(umbrellaColorsAttr, 3));
 
   const bodyMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true });
-  const headMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x14161c, fog: true });
-  const legMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x0d0f14, fog: true });
+  const headMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x2a2e38, fog: true });
+  const legMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x1b1e26, fog: true });
   const umbrellaMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,

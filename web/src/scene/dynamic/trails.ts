@@ -17,7 +17,7 @@ import {
 } from '../../contract';
 
 /** Number of samples kept per light. */
-const SAMPLES = 18;
+const SAMPLES = 32;
 /** Quads per ribbon (one per history segment). */
 const SEGMENTS = SAMPLES - 1;
 const MAX_RIBBONS = MAX_CARS * 2;
@@ -27,7 +27,9 @@ const MAX_DIST = 120;
 /** A jump longer than this means the car spawned / despawned. */
 const RESET_DIST = 12;
 /** Seconds until a trail sample has faded away completely. */
-const FADE_TAU = 0.75;
+const FADE_TAU = 0.55;
+/** Seconds of history that are drawn (keeps the ribbon length time based). */
+const TRAIL_LIFE = 1.05;
 const HEAD_COLOR = [1.0, 0.94, 0.76] as const;
 const TAIL_COLOR = [1.0, 0.13, 0.07] as const;
 
@@ -36,6 +38,8 @@ export interface TrailSystem {
   update(ctx: FrameContext): void;
   /** Forget every history (used when the layout is rebuilt). */
   reset(): void;
+  /** Number of ribbon quads drawn in the last frame (debug). */
+  quadCount(): number;
   dispose(): void;
 }
 
@@ -92,6 +96,7 @@ export function createTrailSystem(): TrailSystem {
   const slotWrite = new Int32Array(MAX_CARS);
   const slotTaken = new Uint8Array(MAX_CARS);
   const slotActive = new Uint8Array(MAX_CARS);
+  let quads = 0;
   const slotWasActive = new Uint8Array(MAX_CARS);
   let everUsed = 0;
 
@@ -200,13 +205,14 @@ export function createTrailSystem(): TrailSystem {
         const srcX = ribbon === 0 ? headX : tailX;
         const srcZ = ribbon === 0 ? headZ : tailZ;
         const rgb = ribbon === 0 ? HEAD_COLOR : TAIL_COLOR;
-        const halfWidth = ribbon === 0 ? 0.3 : 0.22;
+        const halfWidth = ribbon === 0 ? 0.4 : 0.3;
         // Walk from the newest sample backwards.
         for (let k = 0; k < n - 1; k++) {
           const idxNew = (w - 1 - k + SAMPLES * 2) % SAMPLES;
           const idxOld = (w - 2 - k + SAMPLES * 2) % SAMPLES;
           const ageNew = now - sampleTime[base + idxNew];
           const ageOld = now - sampleTime[base + idxOld];
+          if (ageNew > TRAIL_LIFE) break;
           const aNew = Math.exp(-ageNew / FADE_TAU) * intensity;
           const aOld = Math.exp(-ageOld / FADE_TAU) * intensity;
           if (aNew < 0.012 && aOld < 0.012) break;
@@ -254,6 +260,7 @@ export function createTrailSystem(): TrailSystem {
     }
 
     geometry.setDrawRange(0, quad * 6);
+    quads = quad;
     positionAttr.needsUpdate = true;
     colorAttr.needsUpdate = true;
     slotTaken.fill(0);
@@ -264,5 +271,5 @@ export function createTrailSystem(): TrailSystem {
     material.dispose();
   }
 
-  return { group, update, reset, dispose };
+  return { group, update, reset, quadCount: () => quads, dispose };
 }

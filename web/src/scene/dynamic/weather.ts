@@ -90,6 +90,8 @@ void main() {
 export interface WeatherSystem {
   group: THREE.Group;
   update(ctx: FrameContext): void;
+  /** Number of live rain / snow particles (debug). */
+  particleCount(): number;
   dispose(): void;
 }
 
@@ -177,11 +179,14 @@ export function createWeatherSystem(): WeatherSystem {
   snowMesh.renderOrder = 4;
   group.add(snowMesh);
 
+  let particles = 0;
+
   function update(ctx: FrameContext): void {
     const data = ctx.sim.rain;
     const count = Math.min(ctx.sim.rainCount, MAX_RAIN);
     const snowing = ctx.env.snow > ctx.env.rain;
     const wind = ctx.env.wind;
+    particles = count;
     rainMat.uniforms.uWind.value.set(wind * 0.3, wind * 0.1);
     snowMat.uniforms.uTime.value = ctx.time;
 
@@ -225,5 +230,5 @@ export function createWeatherSystem(): WeatherSystem {
     snowMat.dispose();
   }
 
-  return { group, update, dispose };
+  return { group, update, particleCount: () => particles, dispose };
 }
