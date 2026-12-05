@@ -356,7 +356,7 @@ export function createSigns(): SignsPart {
       entry.lastStep = step;
 
       const c = neonColors[entry.colorIndex % neonColors.length];
-      const k = 0.16 + 2.1 * brightness;
+      const k = 0.16 + 1.65 * brightness;
       entry.material.color.setRGB(c.r * k, c.g * k, c.b * k);
 
       if (tubeMesh) {
@@ -449,9 +449,9 @@ function paintSign(entry: SignEntry, kind: number, style: number, text: string):
 
   if (kind === SIGN_VERTICAL) {
     const count = Math.max(1, glyphs.length);
-    const size = Math.max(8, Math.min(innerH / count, innerW * 0.94));
+    const size = Math.max(8, Math.min((innerH / count) * 0.9, innerW * 0.82));
     ctx.font = `700 ${Math.round(size)}px ${FONT_STACK}`;
-    ctx.shadowBlur = size * 0.35;
+    ctx.shadowBlur = size * 0.18;
     ctx.lineWidth = Math.max(1, size * 0.06);
     const step = innerH / count;
     for (let i = 0; i < count; i++) {
@@ -461,9 +461,9 @@ function paintSign(entry: SignEntry, kind: number, style: number, text: string):
     }
   } else if (hasText) {
     const textStr = glyphs.join('');
-    const size = fitFont(ctx, textStr, innerW, innerH * 0.9);
+    const size = fitFont(ctx, textStr, innerW * 0.94, innerH * 0.76);
     ctx.font = `700 ${Math.round(size)}px ${FONT_STACK}`;
-    ctx.shadowBlur = size * 0.3;
+    ctx.shadowBlur = size * 0.14;
     ctx.lineWidth = Math.max(1, size * 0.05);
     ctx.strokeText(textStr, w / 2, h / 2);
     ctx.fillText(textStr, w / 2, h / 2);
@@ -503,7 +503,7 @@ function drawShape(
   ctx.fillStyle = '#ffffff';
   ctx.lineWidth = Math.max(2, Math.round(Math.min(w, h) * 0.065));
   ctx.shadowColor = 'rgba(255,255,255,0.8)';
-  ctx.shadowBlur = Math.min(w, h) * 0.05;
+  ctx.shadowBlur = Math.min(w, h) * 0.03;
   switch (kind) {
     case 0: {
       ctx.beginPath();

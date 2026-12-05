@@ -72,8 +72,11 @@ export function createStaticWorld(host: StaticWorldHost): StaticWorld {
   }
 
   function update(ctx: FrameContext): void {
-    // A theme change has to be visible immediately.
-    if (ctx.theme !== theme) applyTheme(ctx.theme);
+    // A theme change has to be visible immediately. Comparing the id as well
+    // keeps a fresh Theme object with the same palette from re-running the
+    // (vertex level) recolour every frame.
+    const next = ctx.theme;
+    if (next && next !== theme && (!theme || next.id !== theme.id)) applyTheme(next);
     for (const part of parts) part.update(ctx);
   }
 
@@ -98,3 +101,4 @@ export function createStaticWorld(host: StaticWorldHost): StaticWorld {
   };
   return api;
 }
+
