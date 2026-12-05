@@ -21,7 +21,6 @@ const MAX_UFOS = 4;
 const MAX_CATS = 4;
 const MAX_BOLTS = 4;
 const BOLT_SEGMENTS = 10;
-const MAX_BOLT_VERTS = MAX_BOLTS * BOLT_SEGMENTS * 2;
 
 interface Actor {
   kind: number;
@@ -39,7 +38,24 @@ interface Actor {
 export interface EggSystem {
   group: THREE.Group;
   update(ctx: FrameContext): void;
+  /** Debug view of the live actors (not used in the render path). */
+  describe(now: number): EggDebug[];
+  /**
+   * QA helper: force the horizontal position of the cat / lightning actors
+   * (the simulation spawns them anywhere along the street, which is often
+   * outside of the default camera framing). `null` restores the event data.
+   */
+  setOverrideX(x: number | null): void;
   dispose(): void;
+}
+
+/** Debug information about one live actor. */
+export interface EggDebug {
+  kind: number;
+  t: number;
+  x: number;
+  y: number;
+  z: number;
 }
 
 export function createEggSystem(): EggSystem {
@@ -65,7 +81,7 @@ export function createEggSystem(): EggSystem {
       colors[i * 4] = 1;
       colors[i * 4 + 1] = 1;
       colors[i * 4 + 2] = 1;
-      colors[i * 4 + 3] = 0.5 * (1 - t) * (1 - t);
+      colors[i * 4 + 3] = 0.3 * Math.pow(1 - t, 1.5);
     }
     beamGeo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
   }
@@ -93,35 +109,52 @@ export function createEggSystem(): EggSystem {
   const catHeadGeo = shadedBoxGeometry();
   const catTailGeo = shadedBoxGeometry();
   const catEyeGeo = withVertexColors(shadedBoxGeometry());
-  const catMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x0d0f15, fog: true });
-  const catHeadMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x12141b, fog: true });
-  const catTailMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x0b0d12, fog: true });
+  const catRimGeo = withVertexColors(shadedBoxGeometry());
+  const catMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x2b303c, fog: true });
+  const catHeadMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x333947, fog: true });
+  const catTailMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x242833, fog: true });
   const catEyeMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: true });
+  const catRimMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: true });
   const catBody = new THREE.InstancedMesh(catBodyGeo, catMat, MAX_CATS);
   const catHead = new THREE.InstancedMesh(catHeadGeo, catHeadMat, MAX_CATS);
   const catTail = new THREE.InstancedMesh(catTailGeo, catTailMat, MAX_CATS);
   const catEyes = new THREE.InstancedMesh(catEyeGeo, catEyeMat, MAX_CATS * 2);
+  const catRim = new THREE.InstancedMesh(catRimGeo, catRimMat, MAX_CATS);
 
   // --- lightning -----------------------------------------------------------
+  // The bolt is drawn as a small quad strip (a 1px line would be too thin).
   const boltGeo = new THREE.BufferGeometry();
-  const boltPositions = new Float32Array(MAX_BOLT_VERTS * 3);
-  const boltColors = new Float32Array(MAX_BOLT_VERTS * 4);
+  const boltPositions = new Float32Array(MAX_BOLTS * BOLT_SEGMENTS * 4 * 3);
+  const boltColors = new Float32Array(MAX_BOLTS * BOLT_SEGMENTS * 4 * 4);
+  const boltIndices = new Uint32Array(MAX_BOLTS * BOLT_SEGMENTS * 6);
+  for (let q = 0; q < MAX_BOLTS * BOLT_SEGMENTS; q++) {
+    const v = q * 4;
+    const i = q * 6;
+    boltIndices[i] = v;
+    boltIndices[i + 1] = v + 1;
+    boltIndices[i + 2] = v + 2;
+    boltIndices[i + 3] = v + 2;
+    boltIndices[i + 4] = v + 1;
+    boltIndices[i + 5] = v + 3;
+  }
   const boltPosAttr = new THREE.BufferAttribute(boltPositions, 3);
   const boltColorAttr = new THREE.BufferAttribute(boltColors, 4);
   boltPosAttr.setUsage(THREE.DynamicDrawUsage);
   boltColorAttr.setUsage(THREE.DynamicDrawUsage);
   boltGeo.setAttribute('position', boltPosAttr);
   boltGeo.setAttribute('color', boltColorAttr);
+  boltGeo.setIndex(new THREE.BufferAttribute(boltIndices, 1));
   boltGeo.setDrawRange(0, 0);
-  const boltMat = new THREE.LineBasicMaterial({
+  const boltMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    side: THREE.DoubleSide,
     fog: false,
     toneMapped: false,
   });
-  const boltMesh = new THREE.LineSegments(boltGeo, boltMat);
+  const boltMesh = new THREE.Mesh(boltGeo, boltMat);
   boltMesh.frustumCulled = false;
   boltMesh.renderOrder = 5;
   group.add(boltMesh);
@@ -150,6 +183,7 @@ export function createEggSystem(): EggSystem {
     catHead,
     catTail,
     catEyes,
+    catRim,
     flashMesh,
   ];
   for (const mesh of meshes) {
@@ -162,6 +196,7 @@ export function createEggSystem(): EggSystem {
   }
 
   const actors: Actor[] = [];
+  let overrideX: number | null = null;
   const rollQuat = new THREE.Quaternion();
   const rollAxis = new THREE.Vector3(1, 0, 0);
   let themeKey = '';
@@ -243,7 +278,7 @@ export function createEggSystem(): EggSystem {
     let nUfo = 0;
     let nCat = 0;
     let nEye = 0;
-    let boltVerts = 0;
+    let boltQuads = 0;
     let nFlash = 0;
 
     for (const a of actors) {
@@ -251,7 +286,9 @@ export function createEggSystem(): EggSystem {
       if (a.kind === EVENT_UFO && nUfo < MAX_UFOS) {
         const x = a.p0 + (a.p3 - a.p0) * t;
         const z = a.p2 + (a.p4 - a.p2) * t;
-        const y = a.p1 + Math.sin(t * Math.PI * 3) * 1.3;
+        // The saucer swoops down while it crosses the block so that it stays
+        // inside the default camera framing.
+        const y = a.p1 + (Math.max(11, a.p1 * 0.45) - a.p1) * t + Math.sin(t * Math.PI * 3) * 1.3;
         const spin = t * 5.0;
         scratch.quat.setFromAxisAngle(scratch.up, spin);
 
@@ -273,15 +310,17 @@ export function createEggSystem(): EggSystem {
 
         const beamH = Math.max(2, y);
         scratch.pos.set(x, y - 0.2, z);
-        scratch.scale.set(2.6, beamH, 2.6);
+        scratch.scale.set(2.8, beamH, 2.8);
         scratch.mat.compose(scratch.pos, scratch.quat, scratch.scale);
         ufoBeam.setMatrixAt(nUfo, scratch.mat);
-        ufoBeam.setColorAt(nUfo, scratch.color.setRGB(0.5, 1.2, 1.0));
+        ufoBeam.setColorAt(nUfo, scratch.color.setRGB(0.5, 1.0, 0.9));
         nUfo++;
       } else if (a.kind === EVENT_CAT && nCat < MAX_CATS) {
-        const x = a.p0 + (a.p2 - a.p0) * t;
+        const catX0 = overrideX === null ? a.p0 : overrideX;
+        const catX1 = overrideX === null ? a.p2 : overrideX;
+        const x = catX0 + (catX1 - catX0) * t;
         const z = a.p1 + (a.p3 - a.p1) * t;
-        const dx = a.p2 - a.p0;
+        const dx = catX1 - catX0;
         const dz = a.p3 - a.p1;
         const heading = Math.atan2(dz, dx);
         const run = t * a.duration * 13;
@@ -291,72 +330,99 @@ export function createEggSystem(): EggSystem {
         rollQuat.setFromAxisAngle(rollAxis, roll);
         scratch.quat2.multiplyQuaternions(scratch.quat, rollQuat);
 
-        scratch.pos.set(x, 0.2 + bob, z);
-        scratch.scale.set(0.62, 0.26, 0.22);
+        scratch.pos.set(x, 0.24 + bob, z);
+        scratch.scale.set(0.95, 0.36, 0.3);
         scratch.mat.compose(scratch.pos, scratch.quat2, scratch.scale);
         catBody.setMatrixAt(nCat, scratch.mat);
         catBody.setColorAt(nCat, scratch.color.setRGB(1, 1, 1));
 
-        scratch.pos.set(x + Math.cos(heading) * 0.36, 0.3 + bob, z + Math.sin(heading) * 0.36);
-        scratch.scale.set(0.22, 0.2, 0.2);
+        scratch.pos.set(x + Math.cos(heading) * 0.55, 0.38 + bob, z + Math.sin(heading) * 0.55);
+        scratch.scale.set(0.3, 0.28, 0.28);
         scratch.mat.compose(scratch.pos, scratch.quat2, scratch.scale);
         catHead.setMatrixAt(nCat, scratch.mat);
         catHead.setColorAt(nCat, scratch.color.setRGB(1, 1, 1));
 
-        scratch.pos.set(x - Math.cos(heading) * 0.36, 0.34 + bob, z - Math.sin(heading) * 0.36);
-        scratch.scale.set(0.34, 0.07, 0.07);
+        scratch.pos.set(x - Math.cos(heading) * 0.52, 0.44 + bob, z - Math.sin(heading) * 0.52);
+        scratch.scale.set(0.46, 0.09, 0.09);
         rollQuat.setFromAxisAngle(rollAxis, -0.9);
         scratch.quat2.multiplyQuaternions(scratch.quat, rollQuat);
         scratch.mat.compose(scratch.pos, scratch.quat2, scratch.scale);
         catTail.setMatrixAt(nCat, scratch.mat);
         catTail.setColorAt(nCat, scratch.color.setRGB(1, 1, 1));
 
+        scratch.pos.set(x, 0.44 + bob, z);
+        scratch.scale.set(0.9, 0.05, 0.26);
+        scratch.mat.compose(scratch.pos, scratch.quat2, scratch.scale);
+        catRim.setMatrixAt(nCat, scratch.mat);
+        catRim.setColorAt(nCat, scratch.color.setRGB(neon.r * 1.2, neon.g * 1.2, neon.b * 1.2));
+
         // two glowing eyes so the silhouette reads at night
         for (let e = 0; e < 2; e++) {
-          const side = e === 0 ? 0.06 : -0.06;
+          const side = e === 0 ? 0.08 : -0.08;
           scratch.pos.set(
-            x + Math.cos(heading) * 0.44 - Math.sin(heading) * side,
-            0.33 + bob,
-            z + Math.sin(heading) * 0.44 + Math.cos(heading) * side,
+            x + Math.cos(heading) * 0.66 - Math.sin(heading) * side,
+            0.42 + bob,
+            z + Math.sin(heading) * 0.66 + Math.cos(heading) * side,
           );
-          scratch.scale.set(0.06, 0.05, 0.04);
+          scratch.scale.set(0.09, 0.07, 0.06);
           scratch.mat.compose(scratch.pos, scratch.quat, scratch.scale);
           catEyes.setMatrixAt(nEye, scratch.mat);
-          catEyes.setColorAt(nEye, scratch.color.setRGB(2.6, 2.4, 0.6));
+          catEyes.setColorAt(nEye, scratch.color.setRGB(3.4, 3.1, 0.8));
           nEye++;
         }
         nCat++;
       } else if (a.kind === EVENT_LIGHTNING && nFlash < MAX_BOLTS) {
         const intensity = clamp(a.p0, 0.2, 1.5);
-        const x = a.p1;
+        const x = overrideX === null ? a.p1 : overrideX;
         const z = a.p2;
         const flicker = 0.55 + 0.45 * Math.sin(now * 90 + a.p0 * 13);
-        const alpha = intensity * flicker * (1 - t) * (1 - t);
+        const alpha = intensity * flicker * (1 - t * 0.85);
         let vx = x;
         let vy = 42;
         let vz = z;
-        for (let s = 0; s < BOLT_SEGMENTS && boltVerts < MAX_BOLT_VERTS - 2; s++) {
+        for (let s = 0; s < BOLT_SEGMENTS && boltQuads < MAX_BOLTS * BOLT_SEGMENTS; s++) {
           const f = (s + 1) / BOLT_SEGMENTS;
           const jitterX = (hash01(a.p3 * 7919 + s * 131) - 0.5) * 3.4 * (1 - f * 0.6);
           const jitterZ = (hash01(a.p3 * 104729 + s * 17) - 0.5) * 3.4 * (1 - f * 0.6);
           const nx = x + jitterX;
           const ny = 42 * (1 - f);
           const nz = z + jitterZ;
-          const p = boltVerts * 3;
-          boltPositions[p] = vx;
-          boltPositions[p + 1] = vy;
-          boltPositions[p + 2] = vz;
-          boltPositions[p + 3] = nx;
-          boltPositions[p + 4] = ny;
-          boltPositions[p + 5] = nz;
-          for (let k = 0; k < 2; k++) {
-            const c = (boltVerts + k) * 4;
-            boltColors[c] = 0.8;
-            boltColors[c + 1] = 0.9;
-            boltColors[c + 2] = 1;
-            boltColors[c + 3] = alpha;
+          let dx = nx - vx;
+          let dz = nz - vz;
+          const len = Math.hypot(dx, dz);
+          if (len > 1e-4) {
+            dx /= len;
+            dz /= len;
+          } else {
+            dx = 1;
+            dz = 0;
           }
-          boltVerts += 2;
+          const halfW = 0.28 + 0.18 * (1 - f);
+          const px = -dz * halfW;
+          const pz = dx * halfW;
+          const q = boltQuads * 4;
+          const p = q * 3;
+          const c = q * 4;
+          boltPositions[p] = vx + px;
+          boltPositions[p + 1] = vy;
+          boltPositions[p + 2] = vz + pz;
+          boltPositions[p + 3] = vx - px;
+          boltPositions[p + 4] = vy;
+          boltPositions[p + 5] = vz - pz;
+          boltPositions[p + 6] = nx + px;
+          boltPositions[p + 7] = ny;
+          boltPositions[p + 8] = nz + pz;
+          boltPositions[p + 9] = nx - px;
+          boltPositions[p + 10] = ny;
+          boltPositions[p + 11] = nz - pz;
+          for (let k = 0; k < 4; k++) {
+            const cc = c + k * 4;
+            boltColors[cc] = 1.5;
+            boltColors[cc + 1] = 1.6;
+            boltColors[cc + 2] = 1.9;
+            boltColors[cc + 3] = alpha;
+          }
+          boltQuads++;
           vx = nx;
           vy = ny;
           vz = nz;
@@ -381,14 +447,42 @@ export function createEggSystem(): EggSystem {
     catHead.count = nCat;
     catTail.count = nCat;
     catEyes.count = nEye;
+    catRim.count = nCat;
     flashMesh.count = nFlash;
     for (const mesh of meshes) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    boltGeo.setDrawRange(0, boltVerts);
+    boltGeo.setDrawRange(0, boltQuads * 6);
     boltPosAttr.needsUpdate = true;
     boltColorAttr.needsUpdate = true;
+  }
+
+  function describe(now: number): EggDebug[] {
+    const out: EggDebug[] = [];
+    for (const a of actors) {
+      const t = clamp((now - a.start) / a.duration, 0, 1);
+      if (a.kind === EVENT_UFO) {
+        out.push({
+          kind: a.kind,
+          t,
+          x: a.p0 + (a.p3 - a.p0) * t,
+          y: a.p1 + (Math.max(11, a.p1 * 0.45) - a.p1) * t + Math.sin(t * Math.PI * 3) * 1.3,
+          z: a.p2 + (a.p4 - a.p2) * t,
+        });
+      } else if (a.kind === EVENT_CAT) {
+        out.push({
+          kind: a.kind,
+          t,
+          x: overrideX === null ? a.p0 + (a.p2 - a.p0) * t : overrideX,
+          y: 0.2,
+          z: a.p1 + (a.p3 - a.p1) * t,
+        });
+      } else {
+        out.push({ kind: a.kind, t, x: overrideX === null ? a.p1 : overrideX, y: 0, z: a.p2 });
+      }
+    }
+    return out;
   }
 
   function dispose(): void {
@@ -401,5 +495,5 @@ export function createEggSystem(): EggSystem {
     boltMat.dispose();
   }
 
-  return { group, update, dispose };
+  return { group, update, describe, setOverrideX: (x: number | null) => { overrideX = x; }, dispose };
 }

@@ -11,6 +11,7 @@ import type {
   Layout,
   Pickable,
   RebuildableSceneModule,
+  SimSnapshot,
 } from '../../contract';
 import { createCarSystem } from './cars';
 import { createEggSystem } from './eggs';
@@ -33,11 +34,19 @@ export interface DynamicStats {
   cars: number;
   peds: number;
   rain: number;
+  trailQuads: number;
+  actors: { kind: number; t: number; x: number; y: number; z: number }[];
 }
 
 declare global {
   interface Window {
-    __NEON_DYNAMIC__?: { stats: () => DynamicStats };
+    __NEON_DYNAMIC__?: {
+      stats: () => DynamicStats;
+      /** QA helper: force the cat / lightning actors to a visible x. */
+      placeEggs: (x: number | null) => void;
+      /** QA helper: run the update with an empty snapshot and `dt === 0`. */
+      stress: () => string;
+    };
   }
 }
 
@@ -63,6 +72,7 @@ export function createDynamicScene(host: DynamicSceneHost): DynamicScene {
   signals.rebuild(host.layout);
 
   const pickables: Pickable[] = [];
+  let lastCtx: FrameContext | null = null;
 
   const stats = (): DynamicStats => {
     let drawCalls = 0;
@@ -83,9 +93,11 @@ export function createDynamicScene(host: DynamicSceneHost): DynamicScene {
     return {
       drawCalls,
       triangles: Math.round(triangles),
-      cars: cars.group.children.length ? countInstances(cars.group) : 0,
+      cars: countInstances(cars.group),
       peds: countInstances(peds.group),
       rain: countInstances(weather.group),
+      trailQuads: trails.quadCount(),
+      actors: lastCtx ? eggs.describe(lastCtx.env.simTime) : [],
     };
   };
 
@@ -97,21 +109,58 @@ export function createDynamicScene(host: DynamicSceneHost): DynamicScene {
     return n;
   }
 
+  function updateAll(ctx: FrameContext): void {
+    lastCtx = ctx;
+    cars.update(ctx);
+    trails.update(ctx);
+    peds.update(ctx);
+    weather.update(ctx);
+    signals.update(ctx);
+    eggs.update(ctx);
+  }
+
+  function emptySnapshot(env: FrameContext['env']): SimSnapshot {
+    return {
+      cars: new Float32Array(0),
+      carCount: 0,
+      peds: new Float32Array(0),
+      pedCount: 0,
+      rain: new Float32Array(0),
+      rainCount: 0,
+      ripples: new Float32Array(0),
+      rippleCount: 0,
+      signs: new Float32Array(0),
+      signCount: 0,
+      lamps: new Float32Array(0),
+      lampCount: 0,
+      signals: new Float32Array(0),
+      signalCount: 0,
+      events: new Float32Array(0),
+      eventCount: 0,
+      env,
+    };
+  }
+
+  /** QA: the module must survive `count === 0` and `dt === 0`. */
+  function stress(): string {
+    if (!lastCtx) return 'no-context';
+    const ctx: FrameContext = { ...lastCtx, dt: 0, sim: emptySnapshot(lastCtx.env) };
+    for (let i = 0; i < 30; i++) updateAll(ctx);
+    return `ok drawCalls=${stats().drawCalls}`;
+  }
+
   if (typeof window !== 'undefined') {
-    window.__NEON_DYNAMIC__ = { stats };
+    window.__NEON_DYNAMIC__ = {
+      stats,
+      placeEggs: (x: number | null) => eggs.setOverrideX(x),
+      stress,
+    };
   }
 
   return {
     group,
     pickables,
-    update(ctx: FrameContext): void {
-      cars.update(ctx);
-      trails.update(ctx);
-      peds.update(ctx);
-      weather.update(ctx);
-      signals.update(ctx);
-      eggs.update(ctx);
-    },
+    update: updateAll,
     rebuild(layout: Layout): void {
       host.layout = layout;
       signals.rebuild(layout);
