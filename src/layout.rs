@@ -280,8 +280,6 @@ const RAIL_SEG_LEN: f32 = 8.0;
 const SIGNAL_Y: f32 = 5.2;
 /// Minimum free distance (metres) between a prop and a lamp pole.
 const LAMP_CLEARANCE: f32 = 1.2;
-/// Minimum free distance (metres) between two props of the same kind.
-const PROP_CLEARANCE: f32 = 1.0;
 
 /// Shop words used for the neon signs (short enough to fit the sign panels).
 const CN_WORDS: [&str; 22] = [
@@ -393,11 +391,11 @@ fn split_gaps(rng: &mut Rng, n: usize, total: f32, max_gap: f32) -> Vec<f32> {
         return gaps;
     }
     let mut left = total.max(0.0);
-    for i in 0..n {
+    for (i, gap) in gaps.iter_mut().enumerate() {
         let slots = (n - i) as f32;
         let share = (left / slots) * rng.range_f32(0.35, 1.0);
         let g = share.min(max_gap).min(left);
-        gaps[i] = g;
+        *gap = g;
         left -= g;
     }
     // Hand the remainder to the gaps that still have room.
@@ -551,9 +549,7 @@ pub fn generate(seed: u32) -> Layout {
         &mut rng,
         &front_segments,
         FRONT_FACADE_Z,
-        (10.0, 24.0),
-        (12.0, 18.0),
-        (9.0, 46.0),
+        RowSpec { width: (10.0, 24.0), depth: (12.0, 18.0), height: (9.0, 46.0) },
         target_w,
         0,
     );
@@ -561,9 +557,7 @@ pub fn generate(seed: u32) -> Layout {
         &mut rng,
         &front_segments,
         BACKDROP_FACADE_Z,
-        (16.0, 34.0),
-        (14.0, 24.0),
-        (30.0, 70.0),
+        RowSpec { width: (16.0, 34.0), depth: (14.0, 24.0), height: (30.0, 70.0) },
         target_w + 4.0,
         front.len() as u32,
     );
@@ -572,14 +566,13 @@ pub fn generate(seed: u32) -> Layout {
     let signs = gen_signs(&mut rng, &front);
     // A building that carries a rooftop sign shows a billboard frame.
     for sign in &signs {
-        if sign.kind == SIGN_ROOFTOP {
-            if let Some(b) = front.iter_mut().find(|b| b.id == sign.building_id) {
-                if b.roof_kind != ROOF_BILLBOARD_FRAME {
-                    b.roof_kind = ROOF_BILLBOARD_FRAME;
-                    b.roof_x = sign.x;
-                    b.roof_z = sign.z;
-                }
-            }
+        if sign.kind == SIGN_ROOFTOP
+            && let Some(b) = front.iter_mut().find(|b| b.id == sign.building_id)
+            && b.roof_kind != ROOF_BILLBOARD_FRAME
+        {
+            b.roof_kind = ROOF_BILLBOARD_FRAME;
+            b.roof_x = sign.x;
+            b.roof_z = sign.z;
         }
     }
     front.extend(backdrop);
@@ -625,6 +618,17 @@ fn cross_street_x(rng: &mut Rng) -> f32 {
     (signed * 2.0).round() / 2.0
 }
 
+/// Size ranges of one building row.
+#[derive(Clone, Copy)]
+struct RowSpec {
+    /// Width along the street (local X).
+    width: (f32, f32),
+    /// Depth behind the facade (local Z).
+    depth: (f32, f32),
+    /// Height of the facade.
+    height: (f32, f32),
+}
+
 /// One row of buildings whose facade sits exactly on `facade_z`.
 ///
 /// The row is built from the given x segments (the cross street cuts the row
@@ -634,15 +638,13 @@ fn gen_row(
     rng: &mut Rng,
     segments: &[(f32, f32)],
     facade_z: f32,
-    width_range: (f32, f32),
-    depth_range: (f32, f32),
-    height_range: (f32, f32),
+    spec: RowSpec,
     target_w: f32,
     id_start: u32,
 ) -> Vec<Building> {
     let mut out: Vec<Building> = Vec::new();
     let mut next_id = id_start;
-    let mid_h = (height_range.0 + height_range.1) * 0.5;
+    let mid_h = (spec.height.0 + spec.height.1) * 0.5;
     for &(seg_lo, seg_hi) in segments {
         let len = seg_hi - seg_lo;
         if len < 12.0 {
@@ -650,19 +652,19 @@ fn gen_row(
         }
         let n = building_count(len, target_w);
         // Gaps between the neighbours eat a part of the segment.
-        let gap_budget = (1.5 * (n as f32 - 1.0)).min((len - width_range.0 * n as f32).max(0.0));
-        let widths = split_lengths(rng, n, len - gap_budget, width_range.0, width_range.1);
+        let gap_budget = (1.5 * (n as f32 - 1.0)).min((len - spec.width.0 * n as f32).max(0.0));
+        let widths = split_lengths(rng, n, len - gap_budget, spec.width.0, spec.width.1);
         let used: f32 = widths.iter().sum();
         let gaps = split_gaps(rng, n.saturating_sub(1), (len - used).max(0.0), 1.5);
         let mut cursor = seg_lo;
         for i in 0..n {
             let w = widths[i];
-            let d = rng_range(rng, depth_range.0, depth_range.1);
+            let d = rng_range(rng, spec.depth.0, spec.depth.1);
             // Every fourth building is a tower, the rest stay lower.
             let h = if rng.chance(0.25) {
-                rng_range(rng, mid_h, height_range.1)
+                rng_range(rng, mid_h, spec.height.1)
             } else {
-                rng_range(rng, height_range.0, mid_h)
+                rng_range(rng, spec.height.0, mid_h)
             };
             let x = cursor + w * 0.5;
             cursor += w;
@@ -1045,12 +1047,24 @@ fn clear_of_lamps(x: f32, z: f32, lamps: &[Lamp]) -> bool {
     })
 }
 
+/// Minimum free distance (metres) between two props of the same kind.
+fn prop_clearance(kind: u32) -> f32 {
+    match kind {
+        PROP_VENDING => 3.0,
+        PROP_TREE => 3.0,
+        PROP_KIOSK => 3.0,
+        PROP_BENCH => 2.0,
+        _ => 1.0,
+    }
+}
+
 /// Is the point far enough away from the other props of the same kind?
 fn clear_of_props(x: f32, z: f32, kind: u32, props: &[Prop]) -> bool {
+    let min = prop_clearance(kind);
     props.iter().filter(|p| p.kind == kind).all(|p| {
         let dx = p.x - x;
         let dz = p.z - z;
-        (dx * dx + dz * dz).sqrt() >= PROP_CLEARANCE
+        (dx * dx + dz * dz).sqrt() >= min
     })
 }
 

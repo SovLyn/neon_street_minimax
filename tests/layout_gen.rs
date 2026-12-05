@@ -205,7 +205,7 @@ fn check_crosswalks(layout: &Layout) {
     let over_main: Vec<_> = walks.iter().filter(|c| c.axis == AXIS_Z).collect();
     let over_cross: Vec<_> = walks.iter().filter(|c| c.axis == AXIS_X).collect();
     assert!(over_main.len() >= 2, "at least two crossings of the main street");
-    assert!(over_cross.len() >= 1, "at least one crossing of the cross street");
+    assert!(!over_cross.is_empty(), "at least one crossing of the cross street");
 
     let left = over_main.iter().find(|c| (c.x0 - (x0 - 8.0)).abs() < 1e-6);
     let right = over_main.iter().find(|c| (c.x0 - (x0 + 5.0)).abs() < 1e-6);
@@ -435,7 +435,7 @@ fn check_lamps(layout: &Layout) {
         xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
         for pair in xs.windows(2) {
             let gap = pair[1] - pair[0];
-            assert!(gap >= 20.0 - 1e-3 && gap <= 52.0 + 1e-3, "lamp spacing {gap}");
+            assert!((20.0 - 1e-3..=52.0 + 1e-3).contains(&gap), "lamp spacing {gap}");
             if gap > 26.0 + 1e-3 {
                 // The wide gap has to be the skipped lamp in front of the
                 // junction.
