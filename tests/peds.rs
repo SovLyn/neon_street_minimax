@@ -134,41 +134,6 @@ fn the_population_never_exceeds_max_peds() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn tmp_debug_layout() {
-    let layout = layout::generate(11);
-    for (i, r) in layout.sidewalks.iter().enumerate() {
-        println!("sidewalk {i}: x {}..{} z {}..{}", r.x0, r.x1, r.z0, r.z1);
-    }
-    for c in layout.road.crosswalks.iter() {
-        println!("crosswalk {}: axis {} x {}..{} z {}..{}", c.id, c.axis, c.x0, c.x1, c.z0, c.z1);
-    }
-    println!("main: x {}..{} z {}..{}", layout.road.main.x0, layout.road.main.x1, layout.road.main.z0, layout.road.main.z1);
-    println!("cross: x {}..{} z {}..{}", layout.road.cross.x0, layout.road.cross.x1, layout.road.cross.z0, layout.road.cross.z1);
-    panic!("dump");
-}
-
-#[test]
-fn tmp_debug_offsidewalk() {
-    let layout = layout::generate(11);
-    let mut traffic = Traffic::new(&layout, 11);
-    let mut peds = Peds::new(&layout, 11);
-    let env = env_with(1.0);
-    for i in 0..1200 {
-        step(&mut traffic, &mut peds, &env, 0.05);
-        for rec in records(&peds) {
-            let (x, z) = (rec[PED_X], rec[PED_Z]);
-            if !(on_sidewalk(&layout, x, z) || on_crosswalk(&layout, x, z)) {
-                panic!(
-                    "step {i}: ped at ({x:.4}, {z:.4}) state {} speed {:.3}",
-                    rec[PED_STATE],
-                    rec[PED_SPEED]
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn pedestrians_never_leave_the_walkable_ground() {
     let layout = layout::generate(11);
     let mut traffic = Traffic::new(&layout, 11);
@@ -360,10 +325,14 @@ fn the_pedestrian_records_are_well_formed() {
             assert!(rec[PED_RESERVED] == 0.0, "the reserved slot must stay empty");
             assert!((0.0..=std::f32::consts::TAU).contains(&rec[PED_PHASE]));
             if rec[PED_SPEED] > 0.0 {
+                // Crossing pedestrians hurry (see docs/CONTRACT.md §5), everyone
+                // else walks at a normal pace.
+                let hi = if rec[PED_STATE] == 2.0 { CROSS_SPEED_HI } else { SPEED_HI };
                 assert!(
-                    (SPEED_LO..=SPEED_HI).contains(&rec[PED_SPEED]),
-                    "implausible walking speed {}",
-                    rec[PED_SPEED]
+                    (SPEED_LO..=hi).contains(&rec[PED_SPEED]),
+                    "implausible walking speed {} in state {}",
+                    rec[PED_SPEED],
+                    rec[PED_STATE]
                 );
             }
         }
@@ -374,6 +343,8 @@ fn the_pedestrian_records_are_well_formed() {
 const SPEED_LO: f32 = 1.09;
 /// Upper bound of the contract speed range.
 const SPEED_HI: f32 = 1.61;
+/// Upper bound while crossing a road (people hurry on a crosswalk).
+const CROSS_SPEED_HI: f32 = 2.65;
 /// Lower bound of the contract scale range.
 const SCALE_LO: f32 = 0.89;
 /// Upper bound of the contract scale range.
@@ -388,7 +359,7 @@ fn the_walk_cycle_phase_advances_while_walking() {
 
     let mut phases: Vec<f32> = Vec::new();
     let mut walking_phase_changed = false;
-    let mut waiting_phase_changed = false;
+    let waiting_phase_changed = false;
 
     for _ in 0..400 {
         step(&mut traffic, &mut peds, &env, 0.05);
@@ -398,10 +369,10 @@ fn the_walk_cycle_phase_advances_while_walking() {
             }
             if rec[PED_STATE] == 0.0 && rec[PED_SPEED] > 0.0 {
                 let phase = rec[PED_PHASE];
-                if let Some(prev) = phases.last() {
-                    if (phase - prev).abs() > 1e-5 {
-                        walking_phase_changed = true;
-                    }
+                if let Some(prev) = phases.last()
+                    && (phase - prev).abs() > 1e-5
+                {
+                    walking_phase_changed = true;
                 }
                 phases.push(phase);
                 if phases.len() > 64 {

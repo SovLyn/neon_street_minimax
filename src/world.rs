@@ -90,8 +90,10 @@ impl World {
         self.refresh_env_state();
         let st = self.env_state;
 
-        self.traffic.update(dt, &st, &self.peds);
+        // Pedestrians move first so that traffic sees this frame's crosswalk
+        // occupancy and can yield to it.
         self.peds.update(dt, &st, &self.traffic);
+        self.traffic.update(dt, &st, &self.peds);
         self.rain.update(dt, &st);
         self.water.update(dt, &st);
         self.fx.update(dt, &st, &self.events);

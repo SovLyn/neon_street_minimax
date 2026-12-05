@@ -116,7 +116,9 @@ fn view(layout: &Layout, rec: &[f32]) -> Option<CarView> {
     let lane = layout.road.lanes.get(idx)?;
     let dir = lane_dir(lane);
     let prog = (along - lane_entry(lane)) * dir;
-    let front = prog + dir * rec[CAR_LENGTH] * 0.5;
+    // `prog` already runs along the driving direction, so the front bumper is
+    // half a car length further along it - for both travel directions.
+    let front = prog + rec[CAR_LENGTH] * 0.5;
     Some(CarView {
         lane: idx,
         prog,
@@ -475,8 +477,10 @@ fn cars_never_enter_a_crosswalk_with_pedestrians() {
     let mut saw_yield = false;
 
     for _ in 0..900 {
-        traffic.update(0.1, &env, &peds);
+        // Same order as `World::step`: pedestrians move first so traffic sees
+        // this frame's crosswalk occupancy.
         peds.update(0.1, &env, &traffic);
+        traffic.update(0.1, &env, &peds);
         let counts = peds.crosswalk_counts();
         if counts.iter().any(|c| *c > 0) {
             saw_pedestrians = true;
@@ -670,11 +674,25 @@ fn the_heading_matches_the_direction_of_travel() {
                     lane.id,
                     lane.coord
                 );
-                // Right hand traffic: +Z traffic uses the lanes with x < X0.
+                // Right hand traffic: +Z traffic uses the lanes with x < X0,
+                // where X0 is the centre of the cross street.
+                let x0 = (layout.road.cross.x0 + layout.road.cross.x1) * 0.5;
                 if dir > 0.0 {
-                    assert!(lane.coord < 0.0, "+Z traffic must use the x < X0 lanes");
+                    assert!(
+                        lane.coord < x0,
+                        "+Z traffic must use the x < X0 lanes (lane {}, x = {}, X0 = {})",
+                        lane.id,
+                        lane.coord,
+                        x0
+                    );
                 } else {
-                    assert!(lane.coord > 0.0, "-Z traffic must use the x > X0 lanes");
+                    assert!(
+                        lane.coord > x0,
+                        "-Z traffic must use the x > X0 lanes (lane {}, x = {}, X0 = {})",
+                        lane.id,
+                        lane.coord,
+                        x0
+                    );
                 }
             }
         }

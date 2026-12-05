@@ -84,6 +84,8 @@ struct Crossing {
     id: usize,
     /// Lane parameter of the near edge - the car must not pass it.
     enter_t: f32,
+    /// Lane parameter of the far edge - the car has left the crosswalk here.
+    leave_t: f32,
 }
 
 /// One lane, resolved from the layout.
@@ -302,8 +304,7 @@ impl Traffic {
     }
 
     /// Seconds until traffic on `axis` gets a green light again.
-    pub fn time_to_green(&self, axis: u8) -> f32 {
-        let target = match axis {
+    pub fn time_to_green(&self, axis: u8) -> f32 {        let target = match axis {
             AXIS_X => PHASE_MAIN_GREEN,
             AXIS_Z => PHASE_CROSS_GREEN,
             _ => return 0.0,
@@ -312,6 +313,32 @@ impl Traffic {
             return 0.0;
         }
         self.time_to_phase(target)
+    }
+
+    /// True while at least one car overlaps crosswalk `id` (its body is between
+    /// the crosswalk's entry and exit on a lane that runs over it).
+    ///
+    /// Pedestrians use this before stepping onto a crosswalk: cars already
+    /// inside keep driving, so a pedestrian must not walk into them.
+    pub fn crosswalk_occupied_by_car(&self, id: usize) -> bool {
+        for (lane_idx, lane) in self.lanes.iter().enumerate() {
+            if !lane.crossings.iter().any(|c| c.id == id) {
+                continue;
+            }
+            for car in &self.cars {
+                if car.lane as usize != lane_idx {
+                    continue;
+                }
+                let front = car.t + car.length * 0.5;
+                let rear = car.t - car.length * 0.5;
+                for c in lane.crossings.iter().filter(|c| c.id == id) {
+                    if front > c.enter_t && rear < c.leave_t {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 
     // -- internals ----------------------------------------------------------
@@ -368,12 +395,17 @@ impl Traffic {
                 if !(perp0 <= lane.coord && lane.coord <= perp1) {
                     continue;
                 }
-                let (enter_axis, _leave_axis) = if dir > 0.0 { (near, far) } else { (far, near) };
+                let (enter_axis, leave_axis) = if dir > 0.0 { (near, far) } else { (far, near) };
                 let enter_t = (enter_axis - entry) * dir;
+                let leave_t = (leave_axis - entry) * dir;
                 if !enter_t.is_finite() || enter_t < -0.5 || enter_t > len + 0.5 {
                     continue;
                 }
-                crossings.push(Crossing { id, enter_t: enter_t.clamp(0.0, len) });
+                crossings.push(Crossing {
+                    id,
+                    enter_t: enter_t.clamp(0.0, len),
+                    leave_t: leave_t.clamp(0.0, len).max(enter_t.clamp(0.0, len)),
+                });
             }
             crossings.sort_by(|a, b| a.enter_t.total_cmp(&b.enter_t));
 
@@ -585,6 +617,18 @@ impl Traffic {
         let counts = peds.crosswalk_counts();
         let state_main = self.signal_state(AXIS_X);
         let state_cross = self.signal_state(AXIS_Z);
+        // Remaining yellow time per axis: a car may only run a yellow light if
+        // it can still reach the stop line before the signal turns red.
+        let yellow_left_main = if self.phase == PHASE_MAIN_YELLOW {
+            (PHASE_DUR[PHASE_MAIN_YELLOW as usize] - self.phase_time).max(0.0)
+        } else {
+            0.0
+        };
+        let yellow_left_cross = if self.phase == PHASE_CROSS_YELLOW {
+            (PHASE_DUR[PHASE_CROSS_YELLOW as usize] - self.phase_time).max(0.0)
+        } else {
+            0.0
+        };
 
         self.scratch.clear();
         let n = self.cars.len();
@@ -635,10 +679,24 @@ impl Traffic {
                 let must_stop = match axis_state {
                     SIGNAL_RED => true,
                     SIGNAL_YELLOW => {
-                        // Stop only if the car can still brake comfortably.
+                        // Stop when the car can still brake comfortably.
                         let d = (stop_t - front).max(0.05);
                         let a_req = v * v / (2.0 * d);
-                        a_req <= YELLOW_BRAKE_LIMIT
+                        if a_req <= YELLOW_BRAKE_LIMIT {
+                            true
+                        } else {
+                            // Too late to stop comfortably: running the yellow is
+                            // only allowed while the line can still be reached
+                            // before the signal turns red, otherwise the car
+                            // would cross during the all-red clearance phase.
+                            let left = if lane.axis == AXIS_Z {
+                                yellow_left_cross
+                            } else {
+                                yellow_left_main
+                            };
+                            let t_need = d / v.max(0.5);
+                            t_need > left
+                        }
                     }
                     _ => false,
                 };

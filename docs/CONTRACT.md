@@ -219,6 +219,7 @@ impl Traffic {
     pub fn car_count(&self) -> usize;
     pub fn signal_state(&self, axis: u8) -> u8;        // AXIS_X=主街, AXIS_Z=横街
     pub fn time_to_green(&self, axis: u8) -> f32;      // 该轴还要多久变绿（秒）
+    pub fn crosswalk_occupied_by_car(&self, id: usize) -> bool;  // 是否有车正压在斑马线上
 }
 
 // src/peds.rs —— R3
@@ -295,7 +296,12 @@ impl Fx {
 
 `World::step` 的顺序（`src/world.rs`，主模型维护）：
 `env.update → events.update → 刷新 env_state（含 lightning、traffic multiplier）→
-traffic.update → peds.update → rain.update → water.update → fx.update`。
+peds.update → traffic.update → rain.update → water.update → fx.update`。
+
+**行人先于车流更新**：这样车流看到的是**本帧**的斑马线占用情况。
+行人只有在「冲突方向信号为红 + 剩余时间足够走完 + 斑马线上没有车」时才会踏上斑马线，
+并且过街时**加快脚步**（记录里的 `speed` 在 `state == 2` 时可达 2.0–2.6 m/s，
+其余状态为 1.1–1.6 m/s 的正常步速）；等灯与驻足时 `phase` 归零。
 
 **Rust 侧通用要求**
 
