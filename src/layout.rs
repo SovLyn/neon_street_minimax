@@ -294,10 +294,14 @@ fn reference_stub(seed: u32) -> Layout {
     }
 
     let traffic_lights = vec![
-        TrafficLight { id: 0, x: -9.5, y: 5.2, z: 7.6, rot_y: std::f32::consts::FRAC_PI_2, axis: crate::consts::AXIS_X },
-        TrafficLight { id: 1, x: 9.5, y: 5.2, z: -7.6, rot_y: -std::f32::consts::FRAC_PI_2, axis: crate::consts::AXIS_X },
-        TrafficLight { id: 2, x: -4.6, y: 5.2, z: -12.5, rot_y: 0.0, axis: crate::consts::AXIS_Z },
-        TrafficLight { id: 3, x: 4.6, y: 5.2, z: 12.5, rot_y: std::f32::consts::PI, axis: crate::consts::AXIS_Z },
+        // main street, +X bound traffic (z > 0 lanes) approaches from -X: faces -X
+        TrafficLight { id: 0, x: -9.5, y: 5.2, z: 7.6, rot_y: -std::f32::consts::FRAC_PI_2, axis: crate::consts::AXIS_X },
+        // main street, -X bound traffic (z < 0 lanes) approaches from +X: faces +X
+        TrafficLight { id: 1, x: 9.5, y: 5.2, z: -7.6, rot_y: std::f32::consts::FRAC_PI_2, axis: crate::consts::AXIS_X },
+        // cross street, +Z bound traffic approaches from -Z: faces -Z
+        TrafficLight { id: 2, x: -4.6, y: 5.2, z: -12.5, rot_y: std::f32::consts::PI, axis: crate::consts::AXIS_Z },
+        // cross street, -Z bound traffic approaches from +Z: faces +Z
+        TrafficLight { id: 3, x: 4.6, y: 5.2, z: 12.5, rot_y: 0.0, axis: crate::consts::AXIS_Z },
     ];
 
     let props = vec![
