@@ -822,14 +822,24 @@ fn try_rooftop(rng: &mut Rng, b: &Building, taken: &[FacadeRect]) -> Option<Sign
 
 /// Pick the kind of the next sign: ~45 % horizontal, ~30 % vertical,
 /// ~25 % rooftop.
-fn pick_sign_kind(rng: &mut Rng) -> u32 {
+///
+/// A roof carries a single billboard frame, so the rooftop chance drops once
+/// a building has one. Buildings that are too low never get a rooftop sign.
+fn pick_sign_kind(rng: &mut Rng, can_rooftop: bool, has_rooftop: bool, first: bool) -> u32 {
+    if !can_rooftop || has_rooftop {
+        // Horizontal and vertical only.
+        return if rng.chance(0.6) { SIGN_HORIZONTAL } else { SIGN_VERTICAL };
+    }
+    // The first sign of a facade uses the plain mix, the following ones favour
+    // the roof a little more (the facade runs out of space quickly).
+    let rooftop = if first { 0.25 } else { 0.45 };
     let r = rng.next_f32();
-    if r < 0.45 {
-        SIGN_HORIZONTAL
-    } else if r < 0.75 {
-        SIGN_VERTICAL
-    } else {
+    if r < rooftop {
         SIGN_ROOFTOP
+    } else if r < rooftop + (1.0 - rooftop) * 0.6 {
+        SIGN_HORIZONTAL
+    } else {
+        SIGN_VERTICAL
     }
 }
 
@@ -938,7 +948,7 @@ fn gen_signs(rng: &mut Rng, front: &[Building]) -> Vec<Sign> {
             guard += 1;
             // The preferred kind comes first, the other ones are the fallback
             // (a low building cannot host a rooftop sign, for example).
-            let preferred = pick_sign_kind(rng);
+            let preferred = pick_sign_kind(rng, b.h >= 14.0, has_rooftop[bi], made == 0);
             let mut kinds = vec![preferred];
             for k in [SIGN_HORIZONTAL, SIGN_VERTICAL, SIGN_ROOFTOP] {
                 if k != preferred {
@@ -1107,7 +1117,7 @@ fn furniture_scale(rng: &mut Rng, kind: u32) -> f32 {
 fn gen_props(rng: &mut Rng, x0: f32, front: &[Building], lamps: &[Lamp]) -> Vec<Prop> {
     let mut props: Vec<Prop> = Vec::new();
     let target_total = rng.range_u32(46, 70) as usize;
-    let furniture_budget = ((target_total as f32) * 0.42).round().max(8.0) as usize;
+    let furniture_budget = ((target_total as f32) * 0.55).round().max(8.0) as usize;
 
     for _ in 0..furniture_budget {
         let kind = rng.pick(&FURNITURE_KINDS);
@@ -1164,8 +1174,9 @@ fn gen_railings(rng: &mut Rng, x0: f32, count: usize) -> Vec<Prop> {
         }
         let z = if run == 0 { RAIL_FAR_Z } else { RAIL_NEAR_Z };
         let span = n as f32 * RAIL_SEG_LEN;
-        // Centre the run on the junction and leave room for the bridge gap.
-        let mut start = x0 - span * 0.5;
+        // The run is centred on the middle of the street (that is where the
+        // camera looks) and leaves room for the bridge gap.
+        let mut start = -span * 0.5;
         start = start.max(STREET_MIN_X + 1.0);
         start = start.min(STREET_MAX_X - span - (BRIDGE_HALF_W * 2.0 + 1.0));
         let mut x = start;
