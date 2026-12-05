@@ -16,16 +16,14 @@ const repoRoot = resolve(here, '..', '..');
 const outDir = join(repoRoot, 'web', 'src', 'wasm');
 
 function findWasmPack() {
-  const candidates = [
+  const explicit = [
     process.env.WASM_PACK,
-    'wasm-pack',
     join(homedir(), '.cargo', 'bin', 'wasm-pack'),
     join(homedir(), '.cargo', 'bin', 'wasm-pack.exe'),
     join(homedir(), '.local', 'bin', 'wasm-pack'),
     join(homedir(), '.local', 'bin', 'wasm-pack.exe'),
   ].filter(Boolean);
-  for (const c of candidates) {
-    if (c === 'wasm-pack') return c;
+  for (const c of explicit) {
     if (existsSync(c)) return c;
   }
   return 'wasm-pack';

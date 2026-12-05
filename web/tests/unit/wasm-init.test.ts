@@ -24,10 +24,8 @@ import {
 } from '../../src/contract';
 import { assertContract, loadSimFromBytes, type SimApi } from '../../src/wasm';
 
-// `@types/node` is not a dependency of this package (the app only targets the
-// browser), but these tests run inside Node and need `node:fs` to read the
-// compiled `.wasm` file from disk.
-// @ts-ignore
+// These tests run inside Node and need `node:fs` to read the compiled `.wasm`
+// file from disk.
 import { readFileSync } from 'node:fs';
 
 /** The compiled core sits next to the wasm-pack glue in `web/src/wasm/`. */
@@ -121,11 +119,12 @@ function footprintsOverlap(a: Building, b: Building): boolean {
 
 describe('wasm simulation core', () => {
   it('initialises the wasm module and satisfies the wasm/TS contract', () => {
+    const sim = makeSim();
     // The wasm build and `web/src/contract.ts` must agree on every stride
-    // and capacity limit.
+    // and capacity limit. `assertContract` needs an initialised module, so it
+    // runs after the first `loadSimFromBytes`.
     expect(() => assertContract()).not.toThrow();
 
-    const sim = makeSim();
     expect(sim.seed).toBe(SEED);
     expect(sim.layout.seed).toBe(SEED);
     // The world answers immediately, without any stepping.
