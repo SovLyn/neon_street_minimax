@@ -175,3 +175,6 @@ npm run preview                 # 本地预览
 - 无实时阴影；招牌文字依赖系统字体（无线上 CJK 字体的环境会显示方框）。
 - 车辆与行人不做真实碰撞检测；换种子会整体重建几何（一次性卡顿）。
 - 详见 `TODO.md`。
+- **CI 偶发失败**：`wasm-opt`（binaryen）在 GitHub Actions 上偶发 `Fatal: error in parsing input`
+  （同一 commit 的 CI 通过而 Deploy 失败过一次）。这不是代码问题：重新运行失败的 job 即可
+  （`gh run rerun --job` 或 Actions 页面 Re-run failed jobs）。本地 `wasm-pack` 构建正常。
