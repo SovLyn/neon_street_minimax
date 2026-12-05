@@ -387,23 +387,26 @@ impl Env {
 
     pub fn write(&self, out: &mut Vec<f32>) {
         let s = self.state();
+        // Filled through the ENV_* indices so the order can never drift.
+        let mut slot = [0.0f32; ENV_STRIDE];
+        slot[ENV_TIME_OF_DAY] = s.time_of_day;
+        slot[ENV_DAY_FACTOR] = s.day_factor;
+        slot[ENV_NEON_LEVEL] = s.neon_level;
+        slot[ENV_WINDOW_LIT] = s.window_lit;
+        slot[ENV_TRAFFIC_DENSITY] = s.traffic_density;
+        slot[ENV_RAIN] = s.rain;
+        slot[ENV_WETNESS] = s.wetness;
+        slot[ENV_FOG] = s.fog;
+        slot[ENV_WIND] = s.wind;
+        slot[ENV_SNOW] = s.snow;
+        slot[ENV_LIGHTNING] = s.lightning;
+        slot[ENV_CLOUD] = s.cloud;
+        slot[ENV_WATER_AMP] = s.water_amp;
+        slot[ENV_STREET_LIGHT] = s.street_light;
+        slot[ENV_PED_DENSITY] = s.ped_density;
+        slot[ENV_SIM_TIME] = s.sim_time;
         out.clear();
-        out.push(s.time_of_day);
-        out.push(s.day_factor);
-        out.push(s.neon_level);
-        out.push(s.window_lit);
-        out.push(s.traffic_density);
-        out.push(s.rain);
-        out.push(s.wetness);
-        out.push(s.fog);
-        out.push(s.wind);
-        out.push(s.snow);
-        out.push(s.lightning);
-        out.push(s.cloud);
-        out.push(s.water_amp);
-        out.push(s.street_light);
-        out.push(s.ped_density);
-        out.push(s.sim_time);
+        out.extend_from_slice(&slot);
         debug_assert_eq!(out.len(), ENV_STRIDE);
     }
 
