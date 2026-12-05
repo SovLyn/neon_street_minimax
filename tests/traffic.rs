@@ -442,7 +442,7 @@ fn cars_queue_up_in_front_of_a_red_light() {
             let stop_prog = (stop - lane_entry(lane)) * dir;
             // Behind the line, close to it, and the light is red for it.
             let d = stop_prog - v.front;
-            if d < 0.0 || d > 6.0 {
+            if !(0.0..=6.0).contains(&d) {
                 continue;
             }
             let red = if v.axis == AXIS_X { main == SIGNAL_RED } else { cross == SIGNAL_RED };

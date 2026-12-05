@@ -203,6 +203,8 @@ pub struct Traffic {
     lanes: Vec<LaneRt>,
     /// Reused scratch buffer, avoids per frame allocations.
     scratch: Vec<CarState>,
+    /// Reused flags of the cars that are dropped when the density drops.
+    drop_flags: Vec<bool>,
     rng: Rng,
     phase_time: f32,
     /// 0 = main green, 1 = main yellow, 2 = all red, 3 = cross green,
@@ -220,6 +222,7 @@ impl Traffic {
             cars: Vec::new(),
             lanes: Vec::new(),
             scratch: Vec::new(),
+            drop_flags: Vec::new(),
             rng: Rng::new(seed ^ 0x007A_FF1C),
             phase_time: 0.0,
             phase: PHASE_MAIN_GREEN,
@@ -549,15 +552,28 @@ impl Traffic {
             return;
         }
         let excess = self.cars.len() - target;
-        let mut order: Vec<usize> = (0..self.cars.len()).collect();
-        order.sort_by(|&a, &b| self.cars[b].t.total_cmp(&self.cars[a].t));
-        let mut drop = vec![false; self.cars.len()];
-        for &i in order.iter().take(excess) {
-            drop[i] = true;
+        self.drop_flags.clear();
+        self.drop_flags.resize(self.cars.len(), false);
+        for _ in 0..excess {
+            let mut best: Option<usize> = None;
+            let mut best_t = f32::NEG_INFINITY;
+            for (i, car) in self.cars.iter().enumerate() {
+                if self.drop_flags[i] {
+                    continue;
+                }
+                if best.is_none() || car.t > best_t {
+                    best = Some(i);
+                    best_t = car.t;
+                }
+            }
+            if let Some(i) = best {
+                self.drop_flags[i] = true;
+            }
         }
+        let flags = &self.drop_flags;
         let mut index = 0usize;
         self.cars.retain(|_| {
-            let keep = !drop[index];
+            let keep = !flags[index];
             index += 1;
             keep
         });
