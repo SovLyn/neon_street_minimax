@@ -63,7 +63,7 @@ export function createSky(scene: THREE.Scene): SkyPart {
     starPositions[i * 3] = Math.cos(phi) * r * radius;
     starPositions[i * 3 + 1] = u * radius;
     starPositions[i * 3 + 2] = Math.sin(phi) * r * radius;
-    const shade = 0.35 + 0.65 * starRng.next() ** 2;
+    const shade = 0.5 + 1.1 * starRng.next() ** 2;
     starColors[i * 3] = shade * 0.95;
     starColors[i * 3 + 1] = shade * 0.97;
     starColors[i * 3 + 2] = shade;
@@ -72,7 +72,7 @@ export function createSky(scene: THREE.Scene): SkyPart {
   starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   starGeometry.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
   const starMaterial = new THREE.PointsMaterial({
-    size: 2.4,
+    size: 3.0,
     sizeAttenuation: false,
     vertexColors: true,
     transparent: true,
