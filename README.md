@@ -121,3 +121,57 @@ npm run preview                 # 本地预览
 
 见 `TODO.md` 的「已知限制」一节（桌面浏览器为准、无实时阴影、平面反射而非屏幕空间反射、
 招牌文字依赖系统字体、换种子会整体重建几何）。
+
+## 交付信息
+
+- **线上地址**：https://sovlyn.github.io/neon_street_minimax/
+- **仓库**：https://github.com/SovLyn/neon_street_minimax
+- **关键 commit**：
+  - `9f356a1` 项目骨架与跨模块契约（Rust/WASM 核心 + three.js 渲染层）
+  - `e8d74a8` 行人重写与车流/行人集成修复（红灯越线、斑马线让行顺序、测试助手方向错误）
+  - `18613e9` 彩蛋调度与招牌/路灯动态状态
+  - `a1bc1d0` 修复水面/湿路面反射采样（着色器丢弃反射 UV）
+- **部署**：`Deploy to GitHub Pages` 与 `CI` 工作流在 `a1bc1d0` 上均 **success**；线上页面已用无头 Chrome 实测：
+  wasm 初始化成功、canvas 有渲染输出、`window.__NEON__.getState()` 返回
+  `cars 12 / peds 26 / rain 3893 / signs 38 / lamps 22 / ripples 6`。
+
+### 验证命令与结果（本地实测）
+
+| 命令 | 结果 |
+| --- | --- |
+| `cargo test` | 89 passed（rng 2 / events+fx 15 / layout 10 / peds 17 / traffic 16 / weather 29） |
+| `cargo clippy --all-targets` | 0 warnings |
+| `cd web && npm run typecheck` | 通过（先构建 wasm，再 `tsc --noEmit`） |
+| `cd web && npm run test` | 24 passed（wasm 初始化 8 + 状态/主题/URL 16） |
+| `cd web && npm run build` | 通过 |
+| `cd web && npm run test:e2e` | **12 passed**（页面启动、canvas 非纯色且昼夜不同、时间滑块、主题切换、雨、三种点击交互、URL 往返、摄影模式暂停+PNG 下载、彩蛋、换种子） |
+| 线上 URL | HTTP 200，无头浏览器实测可运行 |
+
+> e2e 需要清空代理环境变量并确保没有残留预览服务：
+> `HTTP_PROXY= HTTPS_PROXY= NO_PROXY=127.0.0.1,localhost npm run test:e2e`
+
+### 子代理分工与模型使用
+
+| 模块 | 实现者 | 模型 |
+| --- | --- | --- |
+| 契约/骨架/装配/集成/审查/部署 | 主模型 | MiniMax-M4（会话模型） |
+| 首个 wasm 初始化单测 | 子代理 | MiniMax-M3.1-Flash |
+| 布局生成 R1、车流 R2、天气 R4 | 子代理 | MiniMax-M3 |
+| 行人 R3 | 子代理起草 → 主模型重写 | MiniMax-M3（中断）→ MiniMax-M4 |
+| 彩蛋与招牌状态 R5 | 主模型 | MiniMax-M4 |
+| 静态场景 T1、动态实体 T2、渲染管线 T3、UI T4、QA、反射修复 | 子代理 | **deepseek-flash** |
+
+过程中的额度与限流事件（如实记录）：
+- 首次同时下发 9 个子代理 → MiniMax 429（RPM/TPM）全部被杀，无产出；之后改为最多 2 个并发。
+- 两次 `402 insufficient_balance`，其中一次导致 T1/T2 中断（工作已通过增量提交保留）。
+- `deepseek-v4-pro` 试用于 T1 收尾：只做了侦察、无代码产出，且用量/表现不如 flash，随即按用户指示全部改用 `deepseek-flash`。
+- **偏离任务书 §6.1**：任务书要求子代理只用 MiniMax 系列模型；因 MiniMax 额度耗尽，经用户明确指示改为使用 DeepSeek（flash）。
+
+### 已知限制
+
+- 桌面浏览器为准，未在 Firefox / Safari 上验证；无头 SwiftShader 下约 6–32 fps（软件渲染，非真实 GPU 表现）。
+- 色差与噪点默认开启且强度偏强，可在「画质」面板单独关闭。
+- 湿路面反射需要 `wetness` 累积（下雨约 30 秒后才明显），刚切到雨天时路面反射较淡。
+- 无实时阴影；招牌文字依赖系统字体（无线上 CJK 字体的环境会显示方框）。
+- 车辆与行人不做真实碰撞检测；换种子会整体重建几何（一次性卡顿）。
+- 详见 `TODO.md`。
