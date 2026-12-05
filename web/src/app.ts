@@ -17,6 +17,7 @@ import {
   type FrameContext,
   type Layout,
   type Pickable,
+  type PickKind,
   type SimSnapshot,
   type Theme,
 } from './contract';
@@ -270,6 +271,23 @@ export async function bootstrap(canvas: HTMLCanvasElement): Promise<void> {
     };
   };
 
+  const projectPickable = (
+    kind: PickKind,
+    id: number,
+    fallback: () => [number, number, number] | null,
+  ): { x: number; y: number; visible: boolean } => {
+    // Prefer the real pickable object so the reported position matches what a
+    // click actually hits (e.g. a lamp head at the end of its arm).
+    const hit = getPickables().find((p) => p.kind === kind && p.id === id);
+    if (hit) {
+      const v = new THREE.Vector3();
+      hit.object.getWorldPosition(v);
+      return project(v.x, v.y, v.z);
+    }
+    const f = fallback();
+    return f ? project(f[0], f[1], f[2]) : { x: 0, y: 0, visible: false };
+  };
+
   const debug: NeonDebugApi = {
     ready: false,
     version: '1.0.0',
@@ -294,14 +312,16 @@ export async function bootstrap(canvas: HTMLCanvasElement): Promise<void> {
       },
     }),
     getEnv: () => ({ ...snapshot.env }),
-    getSignScreenPos: (id: number) => {
-      const s = layout.signs.find((x) => x.id === id);
-      return s ? project(s.x, s.y, s.z) : { x: 0, y: 0, visible: false };
-    },
-    getLampScreenPos: (id: number) => {
-      const l = layout.lamps.find((x) => x.id === id);
-      return l ? project(l.x, l.height, l.z) : { x: 0, y: 0, visible: false };
-    },
+    getSignScreenPos: (id: number) =>
+      projectPickable('sign', id, () => {
+        const s = layout.signs.find((x) => x.id === id);
+        return s ? [s.x, s.y, s.z] : null;
+      }),
+    getLampScreenPos: (id: number) =>
+      projectPickable('lamp', id, () => {
+        const l = layout.lamps.find((x) => x.id === id);
+        return l ? [l.x + l.armDirX * l.armLen, l.height, l.z + l.armDirZ * l.armLen] : null;
+      }),
     getWaterScreenPos: (x: number, z: number) => project(x, layout.canal.waterY, z),
     getSignIntensity: (id: number) => snapshot.signs[id * SIGN_STATE_STRIDE] ?? 0,
     getSignGlitch: (id: number) => snapshot.signs[id * SIGN_STATE_STRIDE + 1] ?? 0,
