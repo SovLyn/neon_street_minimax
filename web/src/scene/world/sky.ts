@@ -169,7 +169,9 @@ export function createSky(scene: THREE.Scene): SkyPart {
   const glowColor = new THREE.Color();
   const tmpColor = new THREE.Color();
   const neonColors: THREE.Color[] = [];
-  let lastSkyKey = '';
+  // Quantised state of the last dome rewrite (avoids per-frame allocations).
+  let lastSky = -1;
+  let lastGlow = -1;
 
   function applyTheme(next: Theme): void {
     theme = next;
@@ -191,7 +193,8 @@ export function createSky(scene: THREE.Scene): SkyPart {
       const c = neonColors[clusters[i].colorIndex % neonColors.length];
       pointLights[i]?.color.copy(c);
     }
-    lastSkyKey = '';
+    lastSky = -1;
+    lastGlow = -1;
   }
 
   function rebuild(layout: Layout): void {
@@ -227,7 +230,8 @@ export function createSky(scene: THREE.Scene): SkyPart {
       const c = neonColors[cluster.colorIndex % neonColors.length];
       if (c) light.color.copy(c);
     }
-    lastSkyKey = '';
+    lastSky = -1;
+    lastGlow = -1;
   }
 
   function update(ctx: FrameContext): void {
@@ -249,11 +253,15 @@ export function createSky(scene: THREE.Scene): SkyPart {
     horizonColor.lerp(skyColor, Math.min(1, day * 0.35));
 
     // Only rewrite the dome colours when they actually changed.
-    const skyKey = `${Math.round(skyColor.r * 32)}|${Math.round(skyColor.g * 32)}|${Math.round(
-      skyColor.b * 32,
-    )}|${Math.round(day * 24)}|${Math.round(lightning * 8)}`;
-    if (skyKey !== lastSkyKey) {
-      lastSkyKey = skyKey;
+    const skyKey =
+      ((Math.round(skyColor.r * 32) * 33 + Math.round(skyColor.g * 32)) * 33 +
+        Math.round(skyColor.b * 32)) *
+        32 +
+      Math.round(day * 24);
+    const glowKey = Math.round(lightning * 8);
+    if (skyKey !== lastSky || glowKey !== lastGlow) {
+      lastSky = skyKey;
+      lastGlow = glowKey;
       const attr = domeGeometry.getAttribute('color') as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
       const pos = domeGeometry.attributes.position;

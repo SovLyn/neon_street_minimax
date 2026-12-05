@@ -417,13 +417,19 @@ function buildMarkings(layout: Layout, out: MeshBuilder): void {
   for (let i = 0; i < sortedZ.length - 1; i++) {
     const mid = (sortedZ[i] + sortedZ[i + 1]) / 2;
     const main = road.main;
-    out.add(groundAt(0.16, main.z0 - zStart, mid, y, (zStart + main.z0) / 2), 0, 0.95);
-    out.add(groundAt(0.16, zEnd - main.z1, mid, y, (main.z1 + zEnd) / 2), 0, 0.95);
+    if (main.z0 - zStart > 0.1) {
+      out.add(groundAt(0.16, main.z0 - zStart, mid, y, (zStart + main.z0) / 2), 0, 0.95);
+    }
+    if (zEnd - main.z1 > 0.1) {
+      out.add(groundAt(0.16, zEnd - main.z1, mid, y, (main.z1 + zEnd) / 2), 0, 0.95);
+    }
   }
 
   // Edge lines along the main carriageway.
-  out.add(groundAt(xEnd - xStart, 0.12, (xStart + xEnd) / 2, y, road.main.z0 + 0.35), 0, 0.8);
-  out.add(groundAt(xEnd - xStart, 0.12, (xStart + xEnd) / 2, y, road.main.z1 - 0.35), 0, 0.8);
+  if (xEnd - xStart > 0.1) {
+    out.add(groundAt(xEnd - xStart, 0.12, (xStart + xEnd) / 2, y, road.main.z0 + 0.35), 0, 0.8);
+    out.add(groundAt(xEnd - xStart, 0.12, (xStart + xEnd) / 2, y, road.main.z1 - 0.35), 0, 0.8);
+  }
 
   // Zebra crossings: the stripes run along the road and repeat across it.
   for (const cw of road.crosswalks) {

@@ -191,13 +191,12 @@ export function createLamps(): LampsPart {
       group.add(points);
     }
 
-    applyTheme(theme ?? null);
+    if (theme) applyTheme(theme);
   }
 
-  function applyTheme(next: Theme | null): void {
-    theme = next;
+  function applyTheme(next: Theme): void {
     // Lamps keep their warm sodium tint in every theme.
-    LAMP_TINT.set(0xffd7a0);
+    theme = next;
   }
 
   function update(ctx: FrameContext): void {

@@ -86,10 +86,7 @@ export function createStaticWorld(host: StaticWorldHost): StaticWorld {
 
   rebuild(host.layout);
 
-  // TEMP DEBUG (removed before final commit): expose the group for inspection.
-  (globalThis as unknown as Record<string, unknown>).__T1_GROUP__ = group;
-
-  return {
+  const api: StaticWorld = {
     group,
     pickables,
     update,
@@ -99,4 +96,5 @@ export function createStaticWorld(host: StaticWorldHost): StaticWorld {
     },
     dispose,
   };
+  return api;
 }
