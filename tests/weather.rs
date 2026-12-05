@@ -548,6 +548,33 @@ fn rain_spawns_ripples_on_the_water() {
     assert!(all_finite(&out));
 }
 
+#[test]
+fn click_ripples_survive_heavy_rain() {
+    let mut water = Water::new(21);
+    let env = EnvState { rain: 1.0, ..EnvState::default() };
+    for _ in 0..100 {
+        water.update(0.1, &env);
+    }
+    assert!(water.count() > 0, "rain should spawn ripples");
+    assert!(water.count() <= MAX_RIPPLES);
+
+    // A click ripple uses a position the rain band can never produce.
+    water.add_ripple(123.0, 45.0, 1.0);
+    for _ in 0..10 {
+        water.update(0.1, &env);
+    }
+
+    let mut out = Vec::new();
+    water.write(&mut out);
+    let n = out.len() / RIPPLE_STRIDE;
+    let found = (0..n).any(|i| {
+        out[i * RIPPLE_STRIDE + RIPPLE_X] == 123.0
+            && out[i * RIPPLE_STRIDE + RIPPLE_Z] == 45.0
+            && out[i * RIPPLE_STRIDE + RIPPLE_STRENGTH] > 0.2
+    });
+    assert!(found, "the click ripple was pushed out by the rain drops");
+}
+
 // ---------------------------------------------------------------------------
 // robustness + determinism
 // ---------------------------------------------------------------------------

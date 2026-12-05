@@ -38,6 +38,10 @@ pub const RIPPLE_BAND_Z: f32 = 30.0;
 /// Rain drops per second (at rain intensity 1) that spawn a canal ripple.
 const RAIN_RIPPLE_RATE: f32 = 6.0;
 
+/// Free slots kept in the ripple buffer so a click ripple is not pushed out
+/// by the rain drops immediately.
+const RESERVED_RIPPLE_SLOTS: usize = 2;
+
 /// Fall speed of a rain streak, metres per second.
 const RAIN_FALL_SPEED: f32 = 20.0;
 
@@ -500,10 +504,13 @@ impl Rain {
             self.data.truncate(self.count * RAIN_STRIDE);
         }
 
-        let snow = env.snow > env.rain;
-        let fall = if snow { SNOW_FALL_SPEED } else { RAIN_FALL_SPEED };
-        let len = if snow { SNOW_STREAK_LEN } else { RAIN_STREAK_LEN };
-        let alpha = if snow { SNOW_STREAK_ALPHA } else { RAIN_STREAK_ALPHA };
+        // Blend the rain / snow look so a weather change never pops.
+        let total = env.rain.max(0.0) + env.snow.max(0.0);
+        let snow_mix = if total > 0.0 { (env.snow / total).clamp(0.0, 1.0) } else { 0.0 };
+        let fall =
+            RAIN_FALL_SPEED + (SNOW_FALL_SPEED - RAIN_FALL_SPEED) * snow_mix;
+        let len = RAIN_STREAK_LEN + (SNOW_STREAK_LEN - RAIN_STREAK_LEN) * snow_mix;
+        let alpha = RAIN_STREAK_ALPHA + (SNOW_STREAK_ALPHA - RAIN_STREAK_ALPHA) * snow_mix;
         let drift_x = env.wind.clamp(0.0, 1.0) * WIND_DRIFT_X;
         let drift_z = env.wind.clamp(0.0, 1.0) * WIND_DRIFT_Z;
 
@@ -635,9 +642,9 @@ impl Water {
             }
         }
 
-        // Rain drops keep the surface alive.
+        // Rain drops keep the surface alive, but leave room for click ripples.
         let rain = env.rain.clamp(0.0, 1.0);
-        if rain > 0.01 {
+        if rain > 0.01 && self.count() < MAX_RIPPLES - RESERVED_RIPPLE_SLOTS {
             self.drop_acc += rain * dt * RAIN_RIPPLE_RATE;
             let mut guard = 0u32;
             while self.drop_acc >= 1.0 && guard < 32 {
