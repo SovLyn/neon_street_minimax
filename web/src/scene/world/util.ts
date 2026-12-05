@@ -200,6 +200,11 @@ export class EmissiveBatch {
     return this.ranges.length;
   }
 
+  /** Part index that the next `add` will return. */
+  get firstPart(): number {
+    return this.ranges.length;
+  }
+
   build(): THREE.BufferGeometry | null {
     if (this.geometries.length === 0) return null;
     const merged = mergeGeometries(this.geometries, false);
