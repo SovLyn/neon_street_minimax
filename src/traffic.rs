@@ -338,7 +338,8 @@ impl Traffic {
                     continue;
                 }
                 let t = (sl.pos - entry) * dir;
-                if !t.is_finite() || t < -0.5 || t > len + 0.5 {
+                if !t.is_finite() || t > len + 0.5 {
+                    // Behind the end of the lane: not a stop line of this lane.
                     continue;
                 }
                 let t = t.clamp(0.0, len);
