@@ -12,15 +12,17 @@ import {
   boxAt,
   clearGroup,
   groundAt,
+  hash01,
   quadAt,
   type WorldPart,
 } from './util';
 
-/** Roles of the "solid" batch. */
+/** Roles of the "solid" batch (stored as the `tint` of the mesh builder). */
 const ROLE_BASE = 0;
 const ROLE_WALL = 1;
 const ROLE_BRIDGE = 2;
 const ROLE_BED = 3;
+const ROLE_COPING = 4;
 
 const DASH_LENGTH = 3.2;
 const DASH_GAP = 3.2;
@@ -72,23 +74,17 @@ export function createGround(): GroundPart {
   let walkMesh: THREE.Mesh | null = null;
   let markMesh: THREE.Mesh | null = null;
   let theme: Theme | null = null;
-  let layout: Layout | null = null;
 
   function rebuild(next: Layout): void {
-    layout = next;
     clearGroup(group);
-    solidBuilder.geometries.length = 0;
-    solidBuilder.tints.length = 0;
-    solidBuilder.shades.length = 0;
-    roadBuilder.geometries.length = 0;
-    roadBuilder.tints.length = 0;
-    roadBuilder.shades.length = 0;
-    walkBuilder.geometries.length = 0;
-    walkBuilder.tints.length = 0;
-    walkBuilder.shades.length = 0;
-    markBuilder.geometries.length = 0;
-    markBuilder.tints.length = 0;
-    markBuilder.shades.length = 0;
+    solidMesh = null;
+    roadMesh = null;
+    walkMesh = null;
+    markMesh = null;
+    solidBuilder.reset();
+    roadBuilder.reset();
+    walkBuilder.reset();
+    markBuilder.reset();
 
     buildGround(next, solidBuilder);
     buildRoads(next, roadBuilder);
@@ -126,18 +122,35 @@ export function createGround(): GroundPart {
 
   function applyTheme(next: Theme): void {
     theme = next;
+    // A small additive lift keeps the asphalt readable in daylight instead of
+    // collapsing into a black hole (the bundled theme road is nearly black).
     const road = new THREE.Color(next.road);
+    road.r += 0.016;
+    road.g += 0.018;
+    road.b += 0.022;
     const walk = new THREE.Color(next.sidewalk);
+    walk.r += 0.03;
+    walk.g += 0.032;
+    walk.b += 0.036;
     const base = new THREE.Color(next.sidewalk).multiplyScalar(0.3);
-    const wall = new THREE.Color(next.sidewalk).multiplyScalar(0.55);
+    const wall = new THREE.Color(next.sidewalk).multiplyScalar(0.5);
     const bridge = new THREE.Color(next.sidewalk).multiplyScalar(0.72);
-    const bed = new THREE.Color(next.water).multiplyScalar(0.6);
-    const paint = new THREE.Color(0xe6e8f0);
+    const coping = new THREE.Color(next.sidewalk).multiplyScalar(0.95);
+    const bed = new THREE.Color(next.water).multiplyScalar(0.55);
+    const paint = new THREE.Color(0xd8dbe6);
 
     if (solidMesh) {
       solidBuilder.applyShaded(solidMesh.geometry, (tint, shade, out) => {
         const baseCol =
-          tint === ROLE_WALL ? wall : tint === ROLE_BRIDGE ? bridge : tint === ROLE_BED ? bed : base;
+          tint === ROLE_WALL
+            ? wall
+            : tint === ROLE_BRIDGE
+              ? bridge
+              : tint === ROLE_BED
+                ? bed
+                : tint === ROLE_COPING
+                  ? coping
+                  : base;
         out.copy(baseCol).multiplyScalar(shade);
       });
     }
@@ -159,17 +172,24 @@ export function createGround(): GroundPart {
   }
 
   function update(ctx: FrameContext): void {
-    // Wet asphalt gets a little glossier.
+    // Wet asphalt gets a little glossier and the paint a little brighter.
     const wet = ctx.env.wetness;
-    roadMat.roughness = 0.85 - 0.55 * wet;
-    roadMat.metalness = 0.05 + 0.25 * wet;
-    walkMat.roughness = 0.9 - 0.3 * wet;
-    // Paint keeps a faint glow so the crossing stays readable at night.
-    markMat.emissiveIntensity = 0.02 + 0.12 * (1 - ctx.env.dayFactor);
+    roadMat.roughness = 0.85 - 0.6 * wet;
+    roadMat.metalness = 0.05 + 0.3 * wet;
+    walkMat.roughness = 0.9 - 0.35 * wet;
+    walkMat.metalness = 0.02 + 0.12 * wet;
+    markMat.emissiveIntensity = 0.015 + 0.1 * (1 - ctx.env.dayFactor);
+    // Road paint is a strong albedo; dim it in full daylight so it does not
+    // clip to pure white.
+    markMat.color.setScalar(1 - 0.45 * Math.max(0, Math.min(1, ctx.env.dayFactor)));
   }
 
   function dispose(): void {
     clearGroup(group);
+    solidBuilder.reset();
+    roadBuilder.reset();
+    walkBuilder.reset();
+    markBuilder.reset();
     solidMat.dispose();
     roadMat.dispose();
     walkMat.dispose();
@@ -190,92 +210,163 @@ function buildGround(layout: Layout, out: MeshBuilder): void {
   const x1 = Math.max(layout.bounds.maxX, canal.x1) + OUTER;
   const zFar = layout.bounds.minZ - OUTER;
   const zNear = layout.bounds.maxZ + OUTER;
+  const canalMidZ = (canal.z0 + canal.z1) / 2;
+  const canalDepth = canal.z1 - canal.z0;
 
-  // Far slab (everything behind the canal) and near slab (the camera bank).
-  out.add(boxAt(x1 - x0, 1.2, canal.z0 - zFar, (x0 + x1) / 2, -0.6, (zFar + canal.z0) / 2), ROLE_BASE, 1);
-  out.add(boxAt(x1 - x0, 1.2, zNear - canal.z1, (x0 + x1) / 2, -0.6, (canal.z1 + zNear) / 2), ROLE_BASE, 1);
+  // Far slab (everything beyond the canal) and near slab (the camera bank).
+  out.add(
+    boxAt(x1 - x0, 1.2, canal.z0 - zFar, (x0 + x1) / 2, -0.6, (zFar + canal.z0) / 2),
+    ROLE_BASE,
+    1,
+  );
+  out.add(
+    boxAt(x1 - x0, 1.2, zNear - canal.z1, (x0 + x1) / 2, -0.6, (canal.z1 + zNear) / 2),
+    ROLE_BASE,
+    1,
+  );
   // Side slabs beside the canal.
-  out.add(boxAt(canal.x0 - x0, 1.2, canal.z1 - canal.z0, (x0 + canal.x0) / 2, -0.6, (canal.z0 + canal.z1) / 2), ROLE_BASE, 1);
-  out.add(boxAt(x1 - canal.x1, 1.2, canal.z1 - canal.z0, (canal.x1 + x1) / 2, -0.6, (canal.z0 + canal.z1) / 2), ROLE_BASE, 1);
+  out.add(
+    boxAt(canal.x0 - x0, 1.2, canalDepth, (x0 + canal.x0) / 2, -0.6, canalMidZ),
+    ROLE_BASE,
+    1,
+  );
+  out.add(
+    boxAt(x1 - canal.x1, 1.2, canalDepth, (canal.x1 + x1) / 2, -0.6, canalMidZ),
+    ROLE_BASE,
+    1,
+  );
   // Canal bed so the water never shows a hole.
   out.add(
-    boxAt(canal.x1 - canal.x0, 0.4, canal.z1 - canal.z0, (canal.x0 + canal.x1) / 2, canal.waterY - 0.9, (canal.z0 + canal.z1) / 2),
+    boxAt(canal.x1 - canal.x0, 0.4, canalDepth, (canal.x0 + canal.x1) / 2, canal.waterY - 0.9, canalMidZ),
     ROLE_BED,
     1,
   );
 
   // Quay walls: far wall faces +Z, near wall faces -Z.
+  const wallH = Math.abs(canal.waterY) + 0.5;
+  const wallY = canal.quayY - wallH / 2;
+  out.add(quadAt(canal.x1 - canal.x0, wallH, (canal.x0 + canal.x1) / 2, wallY, canal.z0), ROLE_WALL, 1);
   out.add(
-    quadAt(canal.x1 - canal.x0, Math.abs(canal.waterY) + 0.4, (canal.x0 + canal.x1) / 2, (canal.waterY - 0.4) / 2, canal.z0),
-    ROLE_WALL,
-    1,
-  );
-  out.add(
-    quadAt(canal.x1 - canal.x0, Math.abs(canal.waterY) + 0.4, (canal.x0 + canal.x1) / 2, (canal.waterY - 0.4) / 2, canal.z1, Math.PI),
+    quadAt(canal.x1 - canal.x0, wallH, (canal.x0 + canal.x1) / 2, wallY, canal.z1, Math.PI),
     ROLE_WALL,
     1,
   );
 
-  // Bridge decks (usually one).
+  // Stone copings along both quay edges (skipping the bridges).
+  const spans = holesAroundBridges(layout, canal.x0, canal.x1);
+  for (const span of spans) {
+    const w = span[1] - span[0];
+    if (w <= 0.2) continue;
+    const cx = (span[0] + span[1]) / 2;
+    out.add(boxAt(w, 0.26, 0.62, cx, 0.13, canal.z0 + 0.31), ROLE_COPING, 1);
+    out.add(boxAt(w, 0.26, 0.62, cx, 0.13, canal.z1 - 0.31), ROLE_COPING, 1);
+  }
+
+  // Bridge decks (usually one): deck, kerbs, railing posts and piers.
   for (const bridge of layout.bridges) {
     const w = bridge.x1 - bridge.x0;
     const d = bridge.z1 - bridge.z0;
     const cx = (bridge.x0 + bridge.x1) / 2;
     const cz = (bridge.z0 + bridge.z1) / 2;
     out.add(boxAt(w, 0.4, d, cx, bridge.deckY - 0.2, cz), ROLE_BRIDGE, 1);
-    // Parapets on both sides.
-    out.add(boxAt(0.28, 0.95, d, bridge.x0 + 0.14, bridge.deckY + 0.475, cz), ROLE_BRIDGE, 1.12);
-    out.add(boxAt(0.28, 0.95, d, bridge.x1 - 0.14, bridge.deckY + 0.475, cz), ROLE_BRIDGE, 1.12);
+    out.add(groundAt(w - 0.6, d, cx, bridge.deckY + 0.011, cz), ROLE_BRIDGE, 0.86);
+    for (const side of [-1, 1]) {
+      const edgeX = side < 0 ? bridge.x0 + 0.22 : bridge.x1 - 0.22;
+      // Kerb + hand rail: reads as a bridge rather than a wall.
+      out.add(boxAt(0.44, 0.34, d, edgeX, bridge.deckY + 0.17, cz), ROLE_COPING, 0.9);
+      out.add(boxAt(0.1, 0.06, d, edgeX, bridge.deckY + 1.06, cz), ROLE_WALL, 1.25);
+      out.add(boxAt(0.09, 0.06, d, edgeX, bridge.deckY + 0.66, cz), ROLE_WALL, 1.1);
+      const posts = Math.max(2, Math.round(d / 2.6));
+      for (let i = 0; i <= posts; i++) {
+        const pz = bridge.z0 + (d * i) / posts;
+        out.add(boxAt(0.11, 0.94, 0.11, edgeX, bridge.deckY + 0.6, pz), ROLE_WALL, 1.05);
+      }
+    }
     // Piers down to the canal bed.
-    out.add(boxAt(1.6, 3.2, 1.6, cx, bridge.deckY - 1.8, bridge.z0 + 2.5), ROLE_BRIDGE, 0.8);
-    out.add(boxAt(1.6, 3.2, 1.6, cx, bridge.deckY - 1.8, bridge.z1 - 2.5), ROLE_BRIDGE, 0.8);
+    out.add(boxAt(1.7, 3.4, 1.7, cx, bridge.deckY - 1.9, bridge.z0 + 2.6), ROLE_BRIDGE, 0.82);
+    out.add(boxAt(1.7, 3.4, 1.7, cx, bridge.deckY - 1.9, bridge.z1 - 2.6), ROLE_BRIDGE, 0.82);
   }
 }
 
-/** Carriageway surfaces. */
+/** x spans of `[x0, x1]` with the bridge footprints cut out. */
+function holesAroundBridges(layout: Layout, x0: number, x1: number): [number, number][] {
+  const spans: [number, number][] = [[x0, x1]];
+  for (const bridge of layout.bridges) {
+    const out: [number, number][] = [];
+    for (const [a, b] of spans) {
+      if (bridge.x1 <= a || bridge.x0 >= b) {
+        out.push([a, b]);
+        continue;
+      }
+      if (bridge.x0 > a) out.push([a, bridge.x0]);
+      if (bridge.x1 < b) out.push([bridge.x1, b]);
+    }
+    spans.length = 0;
+    spans.push(...out);
+  }
+  return spans;
+}
+
+/** Carriageway surfaces with a little tonal variation so the asphalt reads. */
 function buildRoads(layout: Layout, out: MeshBuilder): void {
   const main = layout.road.main;
   const cross = layout.road.cross;
-  out.add(groundAt(main.x1 - main.x0, main.z1 - main.z0, (main.x0 + main.x1) / 2, 0.02, (main.z0 + main.z1) / 2), 0, 1);
-  // The cross street is split around the main carriageway to avoid
-  // coplanar geometry.
-  out.add(groundAt(cross.x1 - cross.x0, main.z0 - cross.z0, (cross.x0 + cross.x1) / 2, 0.02, (cross.z0 + main.z0) / 2), 0, 1);
-  out.add(groundAt(cross.x1 - cross.x0, cross.z1 - main.z1, (cross.x0 + cross.x1) / 2, 0.02, (main.z1 + cross.z1) / 2), 0, 1);
+
+  // Main street, sliced along X for subtle tonal banding.
+  const strips = Math.max(1, Math.round((main.x1 - main.x0) / 9));
+  const stripW = (main.x1 - main.x0) / strips;
+  for (let i = 0; i < strips; i++) {
+    const x = main.x0 + stripW * (i + 0.5);
+    const shade = 0.92 + 0.16 * hash01(i * 7.13 + 0.5);
+    out.add(groundAt(stripW + 0.02, main.z1 - main.z0, x, 0.02, (main.z0 + main.z1) / 2), 0, shade);
+  }
+  // The cross street is split around the main carriageway to avoid coplanar
+  // geometry; the junction itself is covered by the main street.
+  out.add(
+    groundAt(cross.x1 - cross.x0, main.z0 - cross.z0, (cross.x0 + cross.x1) / 2, 0.02, (cross.z0 + main.z0) / 2),
+    0,
+    0.96,
+  );
+  out.add(
+    groundAt(cross.x1 - cross.x0, cross.z1 - main.z1, (cross.x0 + cross.x1) / 2, 0.02, (main.z1 + cross.z1) / 2),
+    0,
+    0.96,
+  );
 }
 
-/** Pavements (raised kerbs) and the near-bank promenade. */
+/** Pavements (raised kerbs), the near-bank promenade and its kerb faces. */
 function buildPavements(layout: Layout, out: MeshBuilder): void {
-  for (const rect of layout.sidewalks) {
-    out.add(
-      boxAt(rect.x1 - rect.x0, 0.16, rect.z1 - rect.z0, (rect.x0 + rect.x1) / 2, 0.08, (rect.z0 + rect.z1) / 2),
-      0,
-      1,
-    );
-  }
-  // Promenade on the near bank (the camera side), split around the cross
-  // street so the road stays clear.
   const cross = layout.road.cross;
+  const pushSplit = (x0: number, x1: number, z0: number, z1: number, h: number, shade: number): void => {
+    if (x1 - x0 <= 0.01 || z1 - z0 <= 0.01) return;
+    // Cut the cross street out of the slab so the road stays drivable.
+    const pieces: [number, number][] = [];
+    if (cross.x0 > x0 && cross.x1 < x1) {
+      pieces.push([x0, cross.x0], [cross.x1, x1]);
+    } else if (cross.x0 <= x0 && cross.x1 > x0) {
+      pieces.push([Math.min(x1, cross.x1), x1]);
+    } else if (cross.x0 < x1 && cross.x1 >= x1) {
+      pieces.push([x0, Math.max(x0, cross.x0)]);
+    } else {
+      pieces.push([x0, x1]);
+    }
+    for (const [a, b] of pieces) {
+      if (b - a <= 0.01) continue;
+      out.add(boxAt(b - a, h, z1 - z0, (a + b) / 2, h / 2, (z0 + z1) / 2), 0, shade);
+      // A slightly darker kerb face along the carriageway side.
+      out.add(boxAt(b - a, h * 0.9, 0.12, (a + b) / 2, h * 0.45, z1 - 0.06), 0, shade * 0.72);
+    }
+  };
+
+  for (const rect of layout.sidewalks) {
+    pushSplit(rect.x0, rect.x1, rect.z0, rect.z1, 0.16, 1);
+  }
+
+  // Promenade on the near bank (the camera side).
   const canal = layout.canal;
-  const z0 = canal.z1;
-  const z1 = layout.bounds.maxZ;
-  const depth = Math.max(0, z1 - z0);
+  const depth = Math.max(0, layout.bounds.maxZ - canal.z1);
   if (depth > 0) {
-    const left = cross.x0 - layout.bounds.minX;
-    const right = layout.bounds.maxX - cross.x1;
-    if (left > 0) {
-      out.add(
-        boxAt(left, 0.14, depth, layout.bounds.minX + left / 2, 0.07, (z0 + z1) / 2),
-        0,
-        0.92,
-      );
-    }
-    if (right > 0) {
-      out.add(
-        boxAt(right, 0.14, depth, cross.x1 + right / 2, 0.07, (z0 + z1) / 2),
-        0,
-        0.92,
-      );
-    }
+    pushSplit(layout.bounds.minX, layout.bounds.maxX, canal.z1, layout.bounds.maxZ, 0.14, 0.9);
   }
 }
 
@@ -306,15 +397,19 @@ function buildMarkings(layout: Layout, out: MeshBuilder): void {
       zEnd = Math.max(zEnd, lane.end);
     }
   }
+  if (xStart === xEnd) {
+    xStart = road.main.x0;
+    xEnd = road.main.x1;
+  }
 
   // Main street: dividers between neighbouring lanes.
   const sortedX = [...new Set(xLanes)].sort((a, b) => a - b);
   for (let i = 0; i < sortedX.length - 1; i++) {
     const mid = (sortedX[i] + sortedX[i + 1]) / 2;
     if (Math.abs(mid) < 0.01) {
-      // Solid double centre line.
-      out.add(groundAt(xEnd - xStart, 0.16, (xStart + xEnd) / 2, y, mid - 0.2), 0, 0.95);
-      out.add(groundAt(xEnd - xStart, 0.16, (xStart + xEnd) / 2, y, mid + 0.2), 0, 0.95);
+      // Solid double centre line, broken at the junction.
+      solidLine(out, AXIS_X, mid - 0.19, xStart, xEnd, 0.15, skip, y);
+      solidLine(out, AXIS_X, mid + 0.19, xStart, xEnd, 0.15, skip, y);
     } else {
       dashLine(out, AXIS_X, mid, xStart, xEnd, 0.14, skip, y);
     }
@@ -325,8 +420,18 @@ function buildMarkings(layout: Layout, out: MeshBuilder): void {
   for (let i = 0; i < sortedZ.length - 1; i++) {
     const mid = (sortedZ[i] + sortedZ[i + 1]) / 2;
     const main = road.main;
-    out.add(groundAt(0.16, main.z0 - zStart, mid, y, (zStart + main.z0) / 2), 0, 0.95);
-    out.add(groundAt(0.16, zEnd - main.z1, mid, y, (main.z1 + zEnd) / 2), 0, 0.95);
+    if (main.z0 - zStart > 0.1) {
+      out.add(groundAt(0.16, main.z0 - zStart, mid, y, (zStart + main.z0) / 2), 0, 0.95);
+    }
+    if (zEnd - main.z1 > 0.1) {
+      out.add(groundAt(0.16, zEnd - main.z1, mid, y, (main.z1 + zEnd) / 2), 0, 0.95);
+    }
+  }
+
+  // Edge lines along the main carriageway.
+  if (xEnd - xStart > 0.1) {
+    out.add(groundAt(xEnd - xStart, 0.12, (xStart + xEnd) / 2, y, road.main.z0 + 0.35), 0, 0.8);
+    out.add(groundAt(xEnd - xStart, 0.12, (xStart + xEnd) / 2, y, road.main.z1 - 0.35), 0, 0.8);
   }
 
   // Zebra crossings: the stripes run along the road and repeat across it.
@@ -342,7 +447,7 @@ function buildMarkings(layout: Layout, out: MeshBuilder): void {
     }
   }
 
-  // Stop lines.
+  // Stop lines (one per lane).
   for (const line of road.stopLines) {
     if (line.axis === AXIS_X) {
       out.add(groundAt(STOP_LINE_WIDTH, line.width, line.pos, y, line.coord), 0, 1);
@@ -350,6 +455,39 @@ function buildMarkings(layout: Layout, out: MeshBuilder): void {
       out.add(groundAt(line.width, STOP_LINE_WIDTH, line.coord, y, line.pos), 0, 1);
     }
   }
+}
+
+/** A solid line along one axis, broken wherever a skip rectangle overlaps. */
+function solidLine(
+  out: MeshBuilder,
+  axis: number,
+  pos: number,
+  from: number,
+  to: number,
+  width: number,
+  skip: { x0: number; x1: number; z0: number; z1: number }[],
+  y: number,
+): void {
+  const start = Math.min(from, to);
+  const end = Math.max(from, to);
+  const cuts: [number, number][] = [];
+  for (const rect of skip) {
+    const a = (axis === AXIS_X ? rect.x0 : rect.z0) - 0.8;
+    const b = (axis === AXIS_X ? rect.x1 : rect.z1) + 0.8;
+    if (b > start && a < end) cuts.push([Math.max(a, start), Math.min(b, end)]);
+  }
+  cuts.sort((p, q) => p[0] - q[0]);
+  let cursor = start;
+  const emit = (a: number, b: number): void => {
+    if (b - a <= 0.05) return;
+    if (axis === AXIS_X) out.add(groundAt(b - a, width, (a + b) / 2, y, pos), 0, 1);
+    else out.add(groundAt(width, b - a, pos, y, (a + b) / 2), 0, 1);
+  };
+  for (const [a, b] of cuts) {
+    emit(cursor, a);
+    cursor = Math.max(cursor, b);
+  }
+  emit(cursor, end);
 }
 
 /** A dashed line along one axis, skipping crossings and the junction. */
@@ -370,6 +508,7 @@ function dashLine(
     const e = Math.min(s + DASH_LENGTH, end);
     const mid = (s + e) / 2;
     const len = e - s;
+    if (len <= 0.02) continue;
     let blocked = false;
     for (const rect of skip) {
       if (axis === AXIS_X) {
