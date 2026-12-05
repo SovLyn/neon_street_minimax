@@ -23,7 +23,7 @@ export const EVENT_STRIDE = 8;
 // ---- hard capacity limits --------------------------------------------------
 export const MAX_CARS = 64;
 export const MAX_PEDS = 96;
-export const MAX_RAIN = 6000;
+export const MAX_RAIN = 12000;
 export const MAX_RIPPLES = 24;
 export const MAX_EVENTS = 8;
 

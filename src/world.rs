@@ -136,8 +136,9 @@ impl World {
         self.traffic_multiplier = m.clamp(0.0, 3.0);
     }
 
-    pub fn set_view_focus(&mut self, x: f32, y: f32, z: f32) {
+    pub fn set_view_focus(&mut self, x: f32, y: f32, z: f32, radius: f32) {
         self.rain.set_focus(x, y, z);
+        self.rain.set_radius(radius);
         self.water.set_focus(x, z);
     }
 

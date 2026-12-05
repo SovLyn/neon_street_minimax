@@ -93,7 +93,7 @@ class World {
   set_auto_weather(on): void;
   weather_kind(): number;
   set_traffic_multiplier(m): void;
-  set_view_focus(x, y, z): void;  // 雨粒子体积中心（每帧传摄像机目标点）
+  set_view_focus(x, y, z, radius): void;  // 雨粒子体积：中心 + 半边长（每帧传相机与目标的中点）
   click_sign(id): void;
   click_lamp(id): void;
   click_water(x, z): void;
@@ -122,7 +122,7 @@ ENV_STRIDE = 16   [timeOfDay, dayFactor, neonLevel, windowLit, trafficDensity, r
 EVENT_STRIDE = 8  [kind, p0..p6]
 ```
 
-上限：`MAX_CARS=64`、`MAX_PEDS=96`、`MAX_RAIN=6000`、`MAX_RIPPLES=24`、`MAX_EVENTS=8`。
+上限：`MAX_CARS=64`、`MAX_PEDS=96`、`MAX_RAIN=12000`、`MAX_RIPPLES=24`、`MAX_EVENTS=8`。
 
 ### 3.2 天气与事件枚举
 
@@ -254,6 +254,7 @@ impl Rain {
     pub fn new(seed: u32) -> Self;
     pub fn reset(&mut self, seed: u32);
     pub fn set_focus(&mut self, x: f32, y: f32, z: f32);
+    pub fn set_radius(&mut self, radius: f32);   // 半边长，钳制到 45..=140
     pub fn update(&mut self, dt: f32, env: &EnvState);
     pub fn write(&self, out: &mut Vec<f32>);
     pub fn count(&self) -> usize;

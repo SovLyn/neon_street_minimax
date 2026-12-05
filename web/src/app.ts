@@ -254,7 +254,19 @@ export async function bootstrap(canvas: HTMLCanvasElement): Promise<void> {
     const dt = paused ? 0 : rawDt;
     if (!paused) {
       sim.step(dt);
-      sim.setViewFocus(cameraRig.target.x, cameraRig.target.y, cameraRig.target.z);
+      // Centre the rain volume between the camera and its orbit target and
+      // size it to the view distance, so rain covers the whole visible block
+      // (near field, street, facades and rooftops) instead of a fixed box.
+      const tx = cameraRig.target.x;
+      const ty = cameraRig.target.y;
+      const tz = cameraRig.target.z;
+      const dist = Math.hypot(tx - camera.position.x, ty - camera.position.y, tz - camera.position.z);
+      sim.setViewFocus(
+        (camera.position.x + tx) * 0.5,
+        (camera.position.y + ty) * 0.5,
+        (camera.position.z + tz) * 0.5,
+        Math.min(140, Math.max(45, dist * 0.6 + 30)),
+      );
     }
     renderFrame(dt);
     ui.update({ env: snapshot.env, fps, cars: snapshot.carCount, peds: snapshot.pedCount });

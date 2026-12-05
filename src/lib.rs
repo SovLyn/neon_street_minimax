@@ -119,9 +119,10 @@ impl World {
         self.sim.set_traffic_multiplier(m);
     }
 
-    /// Centre of the rain particle volume; pass the camera target each frame.
-    pub fn set_view_focus(&mut self, x: f32, y: f32, z: f32) {
-        self.sim.set_view_focus(x, y, z);
+    /// Rain particle volume: centre + half extent. Pass the midpoint between
+    /// the camera and its target, sized to the view distance, each frame.
+    pub fn set_view_focus(&mut self, x: f32, y: f32, z: f32, radius: f32) {
+        self.sim.set_view_focus(x, y, z, radius);
     }
 
     pub fn click_sign(&mut self, id: u32) {

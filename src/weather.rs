@@ -462,6 +462,9 @@ impl Env {
 /// Rain / snow particles in a box that follows the camera focus point.
 pub struct Rain {
     focus: [f32; 3],
+    /// Half extent of the particle volume along X and Z (metres). Grows with
+    /// the view distance so rain covers everything the camera can see.
+    radius: f32,
     rng: Rng,
     /// x, y, z, len, alpha per particle (RAIN_STRIDE).
     data: Vec<f32>,
@@ -473,11 +476,21 @@ impl Rain {
     pub const HALF_X: f32 = 45.0;
     /// Half depth of the particle volume along Z (metres).
     pub const HALF_Z: f32 = 45.0;
-    /// Height of the particle volume (metres, ground is y = 0).
-    pub const TOP: f32 = 38.0;
+    /// Height of the particle volume (metres, ground is y = 0). Tall enough to
+    /// cover the rooftops and rooftop signs.
+    pub const TOP: f32 = 46.0;
+    /// Smallest / largest radius `set_radius` accepts.
+    pub const RADIUS_MIN: f32 = 45.0;
+    pub const RADIUS_MAX: f32 = 140.0;
 
     pub fn new(seed: u32) -> Self {
-        Rain { focus: [0.0, 0.0, 20.0], rng: Rng::new(seed ^ 0x5EED_0002), data: Vec::new(), count: 0 }
+        Rain {
+            focus: [0.0, 0.0, 20.0],
+            radius: Self::HALF_X,
+            rng: Rng::new(seed ^ 0x5EED_0002),
+            data: Vec::new(),
+            count: 0,
+        }
     }
 
     /// Centre of the particle volume; call every frame with the camera target.
@@ -490,6 +503,16 @@ impl Rain {
             if y.is_finite() { y } else { 0.0 },
             if z.is_finite() { z } else { 0.0 },
         ];
+    }
+
+    /// Half extent of the volume (clamped to `RADIUS_MIN..=RADIUS_MAX`).
+    pub fn set_radius(&mut self, radius: f32) {
+        let r = if radius.is_finite() { radius } else { Self::HALF_X };
+        self.radius = r.clamp(Self::RADIUS_MIN, Self::RADIUS_MAX);
+    }
+
+    pub fn radius(&self) -> f32 {
+        self.radius
     }
 
     pub fn update(&mut self, dt: f32, env: &EnvState) {
@@ -517,10 +540,10 @@ impl Rain {
         let drift_x = env.wind.clamp(0.0, 1.0) * WIND_DRIFT_X;
         let drift_z = env.wind.clamp(0.0, 1.0) * WIND_DRIFT_Z;
 
-        let min_x = self.focus[0] - Self::HALF_X;
-        let span_x = Self::HALF_X * 2.0;
-        let min_z = self.focus[2] - Self::HALF_Z;
-        let span_z = Self::HALF_Z * 2.0;
+        let min_x = self.focus[0] - self.radius;
+        let span_x = self.radius * 2.0;
+        let min_z = self.focus[2] - self.radius;
+        let span_z = self.radius * 2.0;
 
         for p in 0..self.count {
             let i = p * RAIN_STRIDE;
@@ -539,8 +562,8 @@ impl Rain {
             if y < 0.0 {
                 // Hit the ground: re-randomise the particle on the top face.
                 y = Self::TOP - self.rng.range_f32(0.0, 1.5);
-                x = self.focus[0] + self.rng.range_f32(-Self::HALF_X, Self::HALF_X);
-                z = self.focus[2] + self.rng.range_f32(-Self::HALF_Z, Self::HALF_Z);
+                x = self.focus[0] + self.rng.range_f32(-self.radius, self.radius);
+                z = self.focus[2] + self.rng.range_f32(-self.radius, self.radius);
             }
 
             self.data[i + RAIN_X] = x;
@@ -569,9 +592,9 @@ impl Rain {
     fn spawn(&mut self, index: usize) {
         let i = index * RAIN_STRIDE;
         self.data.resize(i + RAIN_STRIDE, 0.0);
-        self.data[i + RAIN_X] = self.focus[0] + self.rng.range_f32(-Self::HALF_X, Self::HALF_X);
+        self.data[i + RAIN_X] = self.focus[0] + self.rng.range_f32(-self.radius, self.radius);
         self.data[i + RAIN_Y] = self.rng.range_f32(0.0, Self::TOP);
-        self.data[i + RAIN_Z] = self.focus[2] + self.rng.range_f32(-Self::HALF_Z, Self::HALF_Z);
+        self.data[i + RAIN_Z] = self.focus[2] + self.rng.range_f32(-self.radius, self.radius);
         self.data[i + RAIN_LEN] = RAIN_STREAK_LEN;
         self.data[i + RAIN_ALPHA] = RAIN_STREAK_ALPHA;
     }

@@ -45,7 +45,7 @@ export interface SimApi {
   setWeather(kind: number): void;
   setAutoWeather(on: boolean): void;
   setTrafficMultiplier(m: number): void;
-  setViewFocus(x: number, y: number, z: number): void;
+  setViewFocus(x: number, y: number, z: number, radius: number): void;
   triggerEvent(kind: number): void;
   weatherKind(): number;
   regenerate(seed: number): Layout;
@@ -213,8 +213,8 @@ class WasmSim implements SimApi {
     this.world.set_traffic_multiplier(m);
   }
 
-  setViewFocus(x: number, y: number, z: number): void {
-    this.world.set_view_focus(x, y, z);
+  setViewFocus(x: number, y: number, z: number, radius: number): void {
+    this.world.set_view_focus(x, y, z, radius);
   }
 
   triggerEvent(kind: number): void {

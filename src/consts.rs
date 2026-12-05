@@ -17,7 +17,7 @@ pub const EVENT_STRIDE: usize = 8;
 // ---- hard capacity limits --------------------------------------------------
 pub const MAX_CARS: usize = 64;
 pub const MAX_PEDS: usize = 96;
-pub const MAX_RAIN: usize = 6000;
+pub const MAX_RAIN: usize = 12000;
 pub const MAX_RIPPLES: usize = 24;
 pub const MAX_EVENTS: usize = 8;
 
