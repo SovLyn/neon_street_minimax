@@ -315,8 +315,8 @@ export function createSky(scene: THREE.Scene): SkyPart {
     fog.density = 0.0019 + env.fog * 0.009 + env.rain * 0.0016 + env.snow * 0.002 + lightning * 0.002;
 
     // --- lights -------------------------------------------------------------
-    hemi.intensity = 0.55 + 1.75 * day + lightning * 1.6;
-    keyLight.intensity = 0.6 + 1.5 * day + lightning * 1.4;
+    hemi.intensity = 0.55 + 2.4 * day + lightning * 1.6;
+    keyLight.intensity = 0.6 + 2.2 * day + lightning * 1.4;
     if (theme) {
       hemi.color.set(theme.ambient);
       // Daylight is neutral-ish: blend the night ambient towards the day sky.

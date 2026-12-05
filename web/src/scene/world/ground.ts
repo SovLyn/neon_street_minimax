@@ -179,6 +179,9 @@ export function createGround(): GroundPart {
     walkMat.roughness = 0.9 - 0.35 * wet;
     walkMat.metalness = 0.02 + 0.12 * wet;
     markMat.emissiveIntensity = 0.015 + 0.1 * (1 - ctx.env.dayFactor);
+    // Road paint is a strong albedo; dim it in full daylight so it does not
+    // clip to pure white.
+    markMat.color.setScalar(1 - 0.45 * Math.max(0, Math.min(1, ctx.env.dayFactor)));
   }
 
   function dispose(): void {

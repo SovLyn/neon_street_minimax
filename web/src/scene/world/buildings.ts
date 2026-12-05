@@ -197,18 +197,10 @@ export function createBuildings(): BuildingsPart {
     theme = next;
     const palette = next.building.map((hex) => new THREE.Color(hex));
     if (palette.length === 0) palette.push(new THREE.Color(0x2a2f3a));
-    if (bodyMesh) {
-      // Facades are lifted out of pure black with a small cool ambient term:
-      // neon-noir silhouettes still need their edges to read.
-      bodyBuilder.applyShaded(bodyMesh.geometry, (tint, shade, out) => {
-        const base = palette[tint % palette.length] ?? palette[0];
-        out.setRGB(
-          Math.min(0.8, base.r * shade) + 0.05,
-          Math.min(0.8, base.g * shade) + 0.055,
-          Math.min(0.8, base.b * shade) + 0.075,
-        );
-      });
-    }
+    if (bodyMesh) bodyBuilder.applyPalette(bodyMesh.geometry, palette);
+    // A faint cool self-glow keeps the night silhouettes out of pure black
+    // without flattening the facade tints in daylight.
+    bodyMat.emissive.set(next.ambient).multiplyScalar(0.1);
     lastDay = -2;
   }
 
@@ -219,7 +211,8 @@ export function createBuildings(): BuildingsPart {
 
     // Facades read as near-black silhouettes in the bundled night theme, so
     // they are lifted in daylight to keep the block legible at noon.
-    bodyMat.color.setScalar(0.85 + 1.1 * day);
+    bodyMat.color.setScalar(0.95 + 2.2 * day);
+    bodyMat.emissiveIntensity = 1.3 * (1 - 0.85 * day);
 
     // Glass looks like glass in daylight and like a dark hole at night.
     const glassR = 0.008 + 0.2 * day;
