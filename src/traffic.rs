@@ -347,16 +347,15 @@ impl Traffic {
 
             // Crosswalks this lane runs over.
             let mut crossings: Vec<Crossing> = Vec::new();
-            for cw in &layout.road.crosswalks {
+            for (pos, cw) in layout.road.crosswalks.iter().enumerate() {
                 // A crosswalk is only crossed by traffic on the other axis.
                 if cw.axis == lane.axis {
                     continue;
                 }
+                // `Peds::crosswalk_counts` is indexed by crosswalk id; fall
+                // back to the position when the ids are not a dense range.
                 let id = cw.id as usize;
-                // `Peds::crosswalk_counts` is indexed by crosswalk id.
-                if id >= layout.road.crosswalks.len() {
-                    continue;
-                }
+                let id = if id < layout.road.crosswalks.len() { id } else { pos };
                 let (perp0, perp1, near, far) = if lane.axis == AXIS_X {
                     (cw.z0, cw.z1, cw.x0, cw.x1)
                 } else {
