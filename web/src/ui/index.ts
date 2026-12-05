@@ -63,7 +63,6 @@ export interface UI {
 interface ElProps {
   class?: string;
   text?: string;
-  html?: string;
   testId?: string;
   attrs?: Record<string, string>;
   on?: Record<string, (event: Event) => void>;
@@ -77,7 +76,6 @@ function h<K extends keyof HTMLElementTagNameMap>(
   const node = document.createElement(tag);
   if (props.class !== undefined) node.className = props.class;
   if (props.text !== undefined) node.textContent = props.text;
-  if (props.html !== undefined) node.innerHTML = props.html;
   if (props.testId !== undefined) node.dataset['testid'] = props.testId;
   for (const [name, value] of Object.entries(props.attrs ?? {})) node.setAttribute(name, value);
   for (const [name, handler] of Object.entries(props.on ?? {})) {
@@ -377,10 +375,11 @@ export function createUI(host: UIHost): UI {
     attrs: { type: 'button' },
     on: {
       click: () => {
-        const id = Number(signSelect.value);
+        const raw = signSelect.value;
+        const id = Number(raw);
         const text = signInput.value.trim();
-        if (!Number.isFinite(id)) {
-          toast('请先选择一块招牌');
+        if (raw === '' || !Number.isFinite(id)) {
+          toast('当前街区还没有招牌');
           return;
         }
         if (text === '') {
