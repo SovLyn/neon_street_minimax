@@ -52,9 +52,9 @@ declare global {
 
 function triangleCount(geometry: THREE.BufferGeometry): number {
   const index = geometry.index;
-  if (index) return index.count / 3;
-  const pos = geometry.attributes.position;
-  return pos ? pos.count / 3 : 0;
+  const tris = index ? index.count / 3 : (geometry.attributes.position?.count ?? 0) / 3;
+  if (geometry instanceof THREE.InstancedBufferGeometry) return tris * geometry.instanceCount;
+  return tris;
 }
 
 export function createDynamicScene(host: DynamicSceneHost): DynamicScene {
@@ -95,7 +95,7 @@ export function createDynamicScene(host: DynamicSceneHost): DynamicScene {
       triangles: Math.round(triangles),
       cars: countInstances(cars.group),
       peds: countInstances(peds.group),
-      rain: countInstances(weather.group),
+      rain: weather.particleCount(),
       trailQuads: trails.quadCount(),
       actors: lastCtx ? eggs.describe(lastCtx.env.simTime) : [],
     };
