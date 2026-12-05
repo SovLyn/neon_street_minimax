@@ -161,7 +161,7 @@ const ROAD_FRAGMENT = /* glsl */ `
     float drops = neonNoise(p * 2.1 + vec2(uTime * 0.9, -uTime * 0.7));
     drops = smoothstep(0.74, 0.99, drops) * clamp(uRain, 0.0, 1.0) * wet;
 
-    float cover = clamp(wet * (0.20 + 0.90 * puddle) + drops * 0.30, 0.0, 1.0);
+    float cover = clamp(wet * (0.32 + 0.85 * puddle) + drops * 0.30, 0.0, 1.0);
 
     vec2 distort = (vec2(fine, neonFbm(p * 0.42 + 31.7)) - 0.5) * (0.004 + 0.016 * puddle);
     distort += vec2(drops, -drops) * 0.008;
@@ -180,9 +180,12 @@ const ROAD_FRAGMENT = /* glsl */ `
     vec3 fake = uAmbient * 0.55 + uGlow * (0.30 + 0.45 * uNeon);
     vec3 mirror = mix(fake, reflected * (1.35 + 0.55 * uNeon) + uGlow * uNeon * 0.14, uHasReflection);
 
-    float strength = cover * clamp(0.22 + 0.85 * fresnel, 0.0, 1.0);
-    vec3 color = mix(uRoad * 0.5, mirror, clamp(strength * 1.45, 0.0, 1.0));
-    color += uGlow * (uNeon * 0.14 * cover + drops * 0.35);
+    float strength = cover * clamp(0.34 + 0.80 * fresnel, 0.0, 1.0);
+    vec3 color = mix(uRoad * 0.5, mirror, clamp(strength * 1.7, 0.0, 1.0));
+    // Light scattered by the water film; keeps a dry-looking road from being
+    // the only thing the player sees when the reflected content is just sky.
+    color += (uAmbient * 0.9 + uGlow * 0.5 * uNeon) * (cover * (0.12 + 0.30 * fresnel));
+    color += uGlow * drops * 0.35;
 
     gl_FragColor = vec4(color, clamp(cover * 0.92, 0.0, 0.95));
     #include <fog_fragment>
